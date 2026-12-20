@@ -90,8 +90,8 @@ Livrable final : `Groupe_N_NOM1_NOM2_NOM3_NOM4.zip`, déposé par **chacun des 4
 ## État de la partie A (écrite avec Claude sur claude.ai, testée sur MySQL 8.0)
 - `01_anomalies.sql` : vue `v_audit` (22 contrôles, à lancer avant et après) ; traitements :
   doublons d'abonnés (email à la casse près) → `abonnes_doublons` ; trajets à durée négative ou d'abonné inexistant
-  → `trajets_rejetes` ; trajets en cours en double pour un abonné → le plus ancien archivé ; vélo d'un trajet en cours
-  retiré de sa station ; interventions sans date de fin suivies de trajets → clôture estimée (trace dans
+  → `trajets_rejetes` ; trajets « en cours » contredits par un trajet ultérieur du même vélo ou abonné (les 6 ici)
+  → archivés aussi (décision D-08) ; interventions sans date de fin suivies de trajets → clôture estimée (trace dans
   `maintenances_clotures_estimees`) ; coûts NULL, chevauchements et trajets pendant une intervention conservés et signalés.
 - `02_schema.sql` : NOT NULL, CHECK, UNIQUE, clés étrangères (RESTRICT), `AUTO_INCREMENT` sur `trajets` et
   `maintenances`, colonne `montant`, index uniques fonctionnels « un seul trajet en cours par abonné / par vélo »,
@@ -99,7 +99,7 @@ Livrable final : `Groupe_N_NOM1_NOM2_NOM3_NOM4.zip`, déposé par **chacun des 4
 - Chiffres en commentaire : graine du groupe 12507072 (mis à jour le 20/12, rejeu vérifié). Les décisions de traitement
   restent **à valider**. Décision D-01 (journal) : un vélo dont l'intervention est clôturée repasse « disponible », sans
   station (vélo 27, trace dans `velos_remises_en_service`) ; le trigger de C4 devra appliquer la même règle.
-  Point ouvert : vélos 20 et 21 « hors_service » alors qu'ils ont un trajet en cours (non détecté par `v_audit`).
+  Après 01, il ne reste aucun trajet en cours : C5 crée les siens.
 
 ## Pièges MySQL déjà rencontrés
 - Collation par défaut `utf8mb4_0900_ai_ci` : comparaisons et UNIQUE **insensibles à la casse**.

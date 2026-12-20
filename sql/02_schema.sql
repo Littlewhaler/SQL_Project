@@ -321,7 +321,7 @@ WHERE NOT EXISTS (SELECT 1 FROM abonnements p
                      AND (p.date_fin IS NULL OR DATE(t.debut) < p.date_fin));
 
 --   (b) si l'on supposait AUCUNE reconduction (une seule période par abonné)
---       -> justifie H2/H3 (résultat : 1 137 trajets sur 2 477, soit 45,9 %)
+--       -> justifie H2/H3 (résultat : 1 134 trajets sur 2 471, soit 45,9 %)
 SELECT COUNT(*) AS trajets_hors_abonnement_sans_reconduction,
        ROUND(100 * COUNT(*) / (SELECT COUNT(*) FROM trajets), 1) AS pct
 FROM trajets t

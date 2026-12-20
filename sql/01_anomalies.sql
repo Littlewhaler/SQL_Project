@@ -29,8 +29,8 @@ SET SQL_SAFE_UPDATES = 0;   -- Workbench refuse sinon les UPDATE/DELETE sans cl�
 --    On l'interroge AVANT le traitement (état brut) puis APRÈS (vérification).
 --    Les contrôles 11 à 20 sont des contrôles « de routine » (clés orphelines,
 --    valeurs hors domaine...) : ils valent 0 avec notre graine, mais les
---    exécuter prouve qu'on les a vérifiés. Le 18 dépend de la graine : environ
---    3 % des graines donnent deux trajets en cours au même abonné (traité en §4).
+--    exécuter prouve qu'on les a vérifiés. Exception : le 18 (trajets « en cours »
+--    contredits par un trajet commencé après) vaut 6 dans l'état brut (traité en §4).
 -- =====================================================================
 CREATE OR REPLACE VIEW v_audit AS
 -- ---- Anomalies -------------------------------------------------------
@@ -124,11 +124,11 @@ SELECT 17, 'stations', 'Station contenant plus de vélos que sa capacité',
        (SELECT COUNT(*) FROM stations s
          WHERE s.capacite < (SELECT COUNT(*) FROM velos v WHERE v.id_station = s.id_station))
 UNION ALL
-SELECT 18, 'trajets', 'Trajet en cours alors qu''un trajet en cours plus récent existe (même abonné ou même vélo)',
+SELECT 18, 'trajets', 'Trajet en cours alors que le même vélo ou le même abonné a commencé un trajet après',
        (SELECT COUNT(*) FROM trajets t
          WHERE t.fin IS NULL
            AND EXISTS (SELECT 1 FROM trajets t2
-                        WHERE t2.fin IS NULL AND t2.id_trajet <> t.id_trajet
+                        WHERE t2.id_trajet <> t.id_trajet
                           AND (t2.id_abonne = t.id_abonne OR t2.id_velo = t.id_velo)
                           AND (t2.debut > t.debut
                                OR (t2.debut = t.debut AND t2.id_trajet > t.id_trajet))))
@@ -148,7 +148,7 @@ SELECT 22, 'abonnes', 'Info : abonnés sans station de référence (NULL autoris
 
 -- État brut (graine 12507072) :
 --   1 → 6 · 2 → 17 · 3 → 6 · 4 → 3 · 5 → 10 · 6 → 5 · 7 → 4 · 8 → 7 · 9 → 207 · 10 → 92
---   11 à 20 → 0 · 21 → 6 · 22 → 34
+--   11 à 17 → 0 · 18 → 6 · 19 et 20 → 0 · 21 → 6 · 22 → 34
 SELECT * FROM v_audit ORDER BY num;
 
 
@@ -297,65 +297,73 @@ COMMIT;
 
 
 -- =====================================================================
--- 4. TRAJETS EN COURS INCOHÉRENTS
+-- 4. TRAJETS « EN COURS » INCOHÉRENTS
 -- ---------------------------------------------------------------------
--- 4a. Plusieurs trajets en cours pour un même abonné (ou un même vélo).
--- La règle 4.1 l'interdit, et l'index unique de 02_schema.sql serait refusé.
--- Ce cas n'apparaît pas avec notre graine (0), mais avec environ 3 % des
--- graines (deux des 6 trajets en cours tirés pour le même abonné).
--- Choix : on garde le trajet en cours le PLUS RÉCENT, le seul qui peut encore
--- être réellement en cours ; le plus ancien n'a jamais été clôturé. On l'archive :
--- rien n'est perdu pour les statistiques, un trajet non terminé n'est pas valide.
-SELECT t.id_trajet, t.id_abonne, t.id_velo, t.debut
+-- 4a. Trajets en cours contredits par la suite des données.
+-- Constat : un trajet en cours (ni fin ni station d'arrivée) signifie que le vélo
+-- roule encore avec cet abonné. Or, pour les 6 trajets en cours, le MÊME VÉLO et le
+-- MÊME ABONNÉ ont fait d'autres trajets commencés après (de 8 à 53 pour le vélo, de
+-- 1 à 9 pour l'abonné, après l'archivage du §2) : le trajet 2497, par exemple, serait
+-- en cours depuis le 13/04/2026 alors que son vélo a encore roulé 43 fois depuis.
+-- Ces trajets ont donc pris fin un jour, mais leur fin n'a jamais été enregistrée.
+-- Cette règle couvre aussi deux trajets en cours pour un même abonné ou un même
+-- vélo (environ 3 % des graines, 0 ici) : le plus ancien est contredit par le plus
+-- récent. Sans ce traitement, l'index unique de 02 serait refusé (erreur 1062).
+SELECT t.id_trajet, t.id_abonne, t.id_velo, t.debut,
+       (SELECT COUNT(*) FROM trajets t2
+         WHERE t2.id_velo = t.id_velo AND t2.debut > t.debut)     AS trajets_du_velo_apres,
+       (SELECT COUNT(*) FROM trajets t2
+         WHERE t2.id_abonne = t.id_abonne AND t2.debut > t.debut) AS trajets_de_l_abonne_apres
 FROM trajets t
 WHERE t.fin IS NULL
-  AND EXISTS (SELECT 1 FROM trajets t2
-               WHERE t2.fin IS NULL AND t2.id_trajet <> t.id_trajet
-                 AND (t2.id_abonne = t.id_abonne OR t2.id_velo = t.id_velo)
-                 AND (t2.debut > t.debut
-                      OR (t2.debut = t.debut AND t2.id_trajet > t.id_trajet)));
--- (0 ligne)
+ORDER BY t.id_trajet;
+-- (6 lignes : 2495 → 10 / 1 · 2496 → 8 / 1 · 2497 → 43 / 9 · 2498 → 26 / 2 ·
+--  2499 → 53 / 8 · 2500 → 13 / 4 ; vélos 1, 27, 21, 30, 20, 18)
 
+-- Options (journal, D-08) :
+--   (a) les garder « en cours » et retirer leur vélo de sa station : contredit les
+--       trajets suivants, qui prouvent que le vélo est revenu ;
+--   (b) les archiver comme trajets jamais clôturés ;
+--   (c) les clôturer à une heure estimée : inventerait une durée et un montant.
+-- Choix : (b), comme les trajets à durée négative (§2) : leur durée est inconnue.
+-- Rien n'est perdu pour les statistiques : un trajet non terminé n'est pas valide.
+-- Les vélos concernés restent là où la base les place.
 START TRANSACTION;
 
 INSERT INTO trajets_rejetes
     (id_trajet, id_abonne, id_velo, id_station_depart, id_station_arrivee, debut, fin, motif)
 SELECT t.id_trajet, t.id_abonne, t.id_velo, t.id_station_depart, t.id_station_arrivee,
        t.debut, t.fin,
-       'en cours alors qu''un trajet en cours plus récent existe (même abonné ou vélo)'
+       'jamais clôturé : le même vélo ou le même abonné a commencé un trajet après'
 FROM trajets t
 WHERE t.fin IS NULL
   AND EXISTS (SELECT 1 FROM trajets t2
-               WHERE t2.fin IS NULL AND t2.id_trajet <> t.id_trajet
-                 AND (t2.id_abonne = t.id_abonne OR t2.id_velo = t.id_velo)
+               WHERE t2.id_trajet <> t.id_trajet
+                 AND (t2.id_velo = t.id_velo OR t2.id_abonne = t.id_abonne)
                  AND (t2.debut > t.debut
                       OR (t2.debut = t.debut AND t2.id_trajet > t.id_trajet)));
+-- (6 lignes)
 
 DELETE t FROM trajets t
-JOIN trajets_rejetes r ON r.id_trajet = t.id_trajet;      -- (0 ligne)
+JOIN trajets_rejetes r ON r.id_trajet = t.id_trajet
+WHERE t.fin IS NULL;                               -- (6 lignes)
 
 COMMIT;
 
--- 4b. Trajets en cours dont le vélo est rangé en station.
--- Constat : un trajet en cours (fin NULL) signifie que le vélo roule, il ne peut
--- donc pas être dans une station. Or certains le sont (3 sur 6 : vélos 1, 18 et 30).
+-- 4b. Trajet en cours restant (non contredit) dont le vélo est rangé en station.
+-- Un vrai trajet en cours signifie que le vélo roule : il ne peut pas être dans une
+-- station. Choix : le trajet, ici non contredit, dit vrai ; on retire le vélo de sa
+-- station. C'est l'état que produira emprunter_velo (C2) : vélo « disponible »,
+-- sans station, pendant le trajet.
 SELECT t.id_trajet, t.id_abonne, t.debut, v.id_velo, v.etat, v.id_station
 FROM trajets t
 JOIN velos v ON v.id_velo = t.id_velo
 WHERE t.fin IS NULL;
+-- (0 ligne : plus aucun trajet en cours après 4a)
 
--- Deux lectures possibles (à reprendre dans le journal) :
---   (a) le trajet dit vrai : le vélo est sorti, il faut le retirer de la station ;
---   (b) le vélo dit vrai : il a été rendu, il faut clôturer le trajet... mais à
---       quelle heure ? Ce serait inventer une fin et un montant.
--- Choix : (a), car il n'invente rien. C'est aussi l'état que produira la procédure
--- emprunter_velo (C2) : vélo « disponible », sans station, pendant le trajet.
--- Remarque : ces trajets ont commencé entre mars et août 2026 ; ils sont « en cours »
--- depuis des mois. On les conserve (le sujet les présente comme des trajets en cours),
--- mais c'est une zone d'ombre à signaler dans le journal.
 UPDATE velos v
 JOIN trajets t ON t.id_velo = v.id_velo AND t.fin IS NULL
-SET v.id_station = NULL;                           -- (3 lignes)
+SET v.id_station = NULL;                           -- (0 ligne)
 
 
 -- =====================================================================
@@ -442,9 +450,8 @@ WHERE v.etat = 'disponible'
 -- et qui n'en a plus aucune d'ouverte, est remis en service : état « disponible »,
 -- sans station. C'est la même règle que le trigger de C4 appliquera à la clôture
 -- d'une intervention : une seule règle pour tout le projet.
---   Pourquoi sans station ? On ne sait pas où le vélo a été déposé ; et un vélo
---   pris par un trajet en cours est « disponible et hors station », comme après
---   emprunter_velo (C2) et comme en §4b.
+--   Pourquoi sans station ? On ne sait pas où le vélo a été déposé ; le placer dans
+--   une station serait inventer, et pourrait dépasser sa capacité.
 -- Options écartées : laisser « en_maintenance » (notre nettoyage créerait alors une
 -- anomalie de plus : contrôle 7 de 4 à 5) ; ne pas clôturer l'intervention (le vélo
 -- a pourtant roulé ensuite) ; « hors_service » (rien ne l'indique).
@@ -517,7 +524,7 @@ JOIN trajets t2
  AND t2.debut < t1.fin
 WHERE t1.fin > t1.debut AND t2.fin > t2.debut
 ORDER BY t1.id_velo, t1.debut;
--- (109 lignes = 109 paires ; 207 trajets différents impliqués, soit 8,4 % des 2 477 trajets)
+-- (109 lignes = 109 paires ; 207 trajets différents impliqués, soit 8,4 % des 2 471 trajets)
 -- Choix : CONSERVÉS et signalés. Rien ne permet de savoir lequel des deux trajets
 -- est faux, et en supprimer 207 fausserait toutes les statistiques.
 -- (B10 y revient avec l'analyse détaillée.)
@@ -549,11 +556,11 @@ ORDER BY t.id_velo, t.debut;
 SELECT * FROM v_audit ORDER BY num;
 -- Obtenu (graine 12507072) : 1 → 0 · 2 → 0 · 3 → 0 · 4 → 0 · 5 → 0 · 6 → 0
 --   7 → 4 (conservés, voir §5-6) · 8 → 7 (conservé)
---   9 → 207 · 10 → 92 (conservés) · 11 à 20 → 0 · 21 → 6 · 22 → 34
+--   9 → 207 · 10 → 92 (conservés) · 11 à 20 → 0 · 21 → 0 (plus de trajet en cours) · 22 → 34
 SELECT 'abonnes' AS table_name, COUNT(*) AS nb_lignes FROM abonnes
 UNION ALL SELECT 'trajets', COUNT(*) FROM trajets
 UNION ALL SELECT 'abonnes_doublons', COUNT(*) FROM abonnes_doublons
 UNION ALL SELECT 'trajets_rejetes', COUNT(*) FROM trajets_rejetes
 UNION ALL SELECT 'maintenances_clotures_estimees', COUNT(*) FROM maintenances_clotures_estimees
 UNION ALL SELECT 'velos_remises_en_service', COUNT(*) FROM velos_remises_en_service;
--- Obtenu : 300 / 2477 / 6 / 23 / 10 / 1
+-- Obtenu : 300 / 2471 / 6 / 29 / 10 / 1
