@@ -19,23 +19,24 @@ DROP TABLE IF EXISTS abonnements;
 -- =====================================================================
 -- 0. ERREURS OBTENUES EN APPLIQUANT LES CONTRAINTES SUR LA BASE BRUTE
 --    (chaque contrainte testée seule, juste après velos_generation.sql,
---     graine test 12345678 ; MySQL 8.0)
+--     graine du groupe 12507072 ; MySQL 8.0.46, le 20/12/2026)
 -- ---------------------------------------------------------------------
 -- UNIQUE(email) sur abonnes :
---   ERROR 1062 (23000): Duplicate entry 'lea.lefebvre300@mail.fr' for key 'abonnes.uq_abonnes_email'
+--   ERROR 1062 (23000): Duplicate entry 'lola.vincent274@mail.fr' for key 'abonnes.uq_abonnes_email'
 --   -> le doublon est en MAJUSCULES, mais la collation utf8mb4_0900_ai_ci ignore la
 --      casse : pour l'index unique, les deux e-mails sont identiques. Résolu en 01 §1.
 --
 -- CHECK (fin IS NULL OR fin > debut) sur trajets :
 --   ERROR 3819 (HY000): Check constraint 'ck_trajets_duree' is violated.
---   -> les 16 trajets à durée négative. Résolu en 01 §2.
+--   -> les 17 trajets à durée négative. Résolu en 01 §2.
 --
 -- FOREIGN KEY trajets(id_abonne) -> abonnes :
 --   ERROR 1452 (23000): Cannot add or update a child row: a foreign key constraint fails (...)
---   -> les 6 trajets de l'abonné 9004, qui n'existe pas. Résolu en 01 §2.
+--   -> les 6 trajets de l'abonné 9003, qui n'existe pas. Résolu en 01 §2.
 --
--- Index unique « un seul trajet en cours par abonné » (voir A2.1), avec la graine
--- 20000033 (pas la graine test : environ 3 % des graines sont concernées) :
+-- Index unique « un seul trajet en cours par abonné » (voir A2.1) : accepté avec notre
+-- graine (aucun abonné n'a deux trajets en cours), mais refusé avec la graine 20000033
+-- (environ 3 % des graines sont concernées ; revérifié le 20/12/2026) :
 --   ERROR 1062 (23000): Duplicate entry '111' for key 'trajets.uq_trajets_un_en_cours_par_abonne'
 --   -> l'abonné 111 a deux trajets en cours (2495 et 2497). Résolu en 01 §4a.
 --
@@ -217,7 +218,7 @@ ALTER TABLE maintenances
 -- un index créé automatiquement par MySQL.
 SHOW INDEX FROM trajets;
 
--- Vérification : liste des contraintes posées (test : 28 lignes)
+-- Vérification : liste des contraintes posées (28 lignes)
 SELECT TABLE_NAME, CONSTRAINT_NAME, CONSTRAINT_TYPE
 FROM information_schema.TABLE_CONSTRAINTS
 WHERE TABLE_SCHEMA = DATABASE()
@@ -248,8 +249,8 @@ ORDER BY TABLE_NAME, CONSTRAINT_TYPE, CONSTRAINT_NAME;
 -- Pourquoi la reconduction tacite (H2, H3) ? Les inscriptions vont de janvier 2025
 -- à février 2026 et les trajets de mars à août 2026. Sans reconduction, un
 -- abonnement mensuel serait expiré bien avant le premier trajet : la requête de
--- contrôle plus bas montre que plus de la moitié des trajets tomberait alors hors
--- abonnement. Or les abonnés continuent à rouler : ils renouvellent donc.
+-- contrôle plus bas montre que près de la moitié des trajets (45,9 %) tomberait
+-- alors hors abonnement. Or les abonnés continuent à rouler : ils renouvellent donc.
 -- =====================================================================
 
 CREATE TABLE abonnements (
@@ -266,7 +267,7 @@ CREATE TABLE abonnements (
     CONSTRAINT uq_abonnements_periode UNIQUE (id_abonne, date_debut)
 ) DEFAULT CHARSET = utf8mb4;
 
-SET @date_ref = (SELECT DATE(MAX(debut)) FROM trajets);   -- (test : 2026-08-31)
+SET @date_ref = (SELECT DATE(MAX(debut)) FROM trajets);   -- (2026-08-31)
 
 -- Migration (INSERT ... SELECT). Une CTE récursive numérote les périodes k = 0, 1, 2...
 -- La période k va de  origine + k mois  à  origine + (k+1) mois  (ou ans).
@@ -297,21 +298,21 @@ UNION ALL
 SELECT id_abonne, 'ticket', date_inscription, NULL
 FROM abonnes
 WHERE formule = 'ticket';
--- (test : 1 801 lignes insérées)
+-- (1 750 lignes insérées)
 
--- Contrôle 1 : nombre de périodes par formule (test : annuel 168 · mensuel 1 547 · ticket 86)
+-- Contrôle 1 : nombre de périodes par formule (3 lignes : annuel 152 · mensuel 1 502 · ticket 96)
 SELECT formule, COUNT(*) AS nb_periodes, COUNT(DISTINCT id_abonne) AS nb_abonnes,
        MIN(date_debut) AS premiere, MAX(date_fin) AS derniere_fin
 FROM abonnements
 GROUP BY formule;
 
--- Contrôle 2 : chaque abonné a au moins une période (attendu : 0)
+-- Contrôle 2 : chaque abonné a au moins une période (résultat : 0)
 SELECT COUNT(*) AS abonnes_sans_periode
 FROM abonnes a
 WHERE NOT EXISTS (SELECT 1 FROM abonnements p WHERE p.id_abonne = a.id_abonne);
 
 -- Contrôle 3 : trajets effectués hors de toute période de validité
---   (a) avec nos hypothèses (attendu : 0)
+--   (a) avec nos hypothèses (résultat : 0)
 SELECT COUNT(*) AS trajets_hors_abonnement
 FROM trajets t
 WHERE NOT EXISTS (SELECT 1 FROM abonnements p
@@ -320,7 +321,7 @@ WHERE NOT EXISTS (SELECT 1 FROM abonnements p
                      AND (p.date_fin IS NULL OR DATE(t.debut) < p.date_fin));
 
 --   (b) si l'on supposait AUCUNE reconduction (une seule période par abonné)
---       -> justifie H2/H3 (test : 1 279 trajets sur 2 478, soit 51,6 %)
+--       -> justifie H2/H3 (résultat : 1 137 trajets sur 2 477, soit 45,9 %)
 SELECT COUNT(*) AS trajets_hors_abonnement_sans_reconduction,
        ROUND(100 * COUNT(*) / (SELECT COUNT(*) FROM trajets), 1) AS pct
 FROM trajets t

@@ -5,9 +5,10 @@
 --  Ordre d'exécution : velos_generation.sql  ->  01_anomalies.sql  ->  02_schema.sql ...
 --  Rejouable : les tables d'archive sont supprimées puis recréées.
 --
---  ⚠ Les nombres en commentaire « (test : n) » ont été obtenus avec la graine
---    PROVISOIRE 12345678. Remplacez-les par ceux de VOTRE graine une fois connue
---    (relancez simplement  SELECT * FROM v_audit;  avant et après le traitement).
+--  Les nombres en commentaire ont été obtenus en exécutant ce script avec la
+--    graine du GROUPE 12507072 (MySQL 8.0.46, le 20/12/2026), juste après
+--    velos_generation.sql. Pour les revérifier : SELECT * FROM v_audit; avant et
+--    après le traitement.
 --
 --  Principes suivis pour tous les traitements (à reprendre dans le journal) :
 --    1. on n'invente pas de donnée : on corrige seulement ce qui se déduit
@@ -27,7 +28,7 @@ SET SQL_SAFE_UPDATES = 0;   -- Workbench refuse sinon les UPDATE/DELETE sans cl�
 --    Une ligne par contrôle, avec le nombre de lignes concernées.
 --    On l'interroge AVANT le traitement (état brut) puis APRÈS (vérification).
 --    Les contrôles 11 à 20 sont des contrôles « de routine » (clés orphelines,
---    valeurs hors domaine...) : ils valent 0 avec la graine test, mais les
+--    valeurs hors domaine...) : ils valent 0 avec notre graine, mais les
 --    exécuter prouve qu'on les a vérifiés. Le 18 dépend de la graine : environ
 --    3 % des graines donnent deux trajets en cours au même abonné (traité en §4).
 -- =====================================================================
@@ -85,7 +86,7 @@ SELECT 10, 'trajets/maintenances', 'Trajet valide commencé strictement pendant 
           FROM trajets t JOIN maintenances m ON m.id_velo = t.id_velo
          WHERE t.fin > t.debut AND m.date_fin IS NOT NULL
            AND DATE(t.debut) > m.date_debut AND DATE(t.debut) < m.date_fin)
--- ---- Contrôles de routine (attendu : 0) --------------------------------
+-- ---- Contrôles de routine (valeur normale : 0) -------------------------
 UNION ALL
 SELECT 11, 'trajets', 'Trajet sur un vélo inexistant',
        (SELECT COUNT(*) FROM trajets t
@@ -145,20 +146,22 @@ UNION ALL
 SELECT 22, 'abonnes', 'Info : abonnés sans station de référence (NULL autorisé)',
        (SELECT COUNT(*) FROM abonnes WHERE id_station_ref IS NULL);
 
--- État brut (test, graine 12345678) :
---   1 → 6 · 2 → 16 · 3 → 6 · 4 → 3 · 5 → 10 · 6 → 5 · 7 → 2 · 8 → 7 · 9 → 190 · 10 → 93
---   11 à 20 → 0 · 21 → 6 · 22 → 36
+-- État brut (graine 12507072) :
+--   1 → 6 · 2 → 17 · 3 → 6 · 4 → 3 · 5 → 10 · 6 → 5 · 7 → 4 · 8 → 7 · 9 → 207 · 10 → 92
+--   11 à 20 → 0 · 21 → 6 · 22 → 34
 SELECT * FROM v_audit ORDER BY num;
 
 
 -- =====================================================================
 -- 1. ABONNÉS EN DOUBLE
 -- ---------------------------------------------------------------------
--- Constat : 6 abonnés ont été réinscrits avec un nouvel identifiant (test : 6).
+-- Constat : 6 abonnés ont été réinscrits avec un nouvel identifiant (6 lignes).
 -- Piège : chercher les doublons par (nom, prénom) donne de FAUX doublons.
 --   Il n'y a que 20 noms × 20 prénoms = 400 combinaisons pour 300 personnes :
---   les homonymes sont nombreux. La requête suivante le montre (test : 85 paires,
---   240 lignes) — ce ne sont PAS des doublons, leurs e-mails diffèrent.
+--   les homonymes sont nombreux. La requête suivante le montre (84 lignes : 84 couples
+--   nom-prénom partagés par 247 abonnés, doublons compris puisqu'elle tourne avant leur
+--   suppression). Hormis les 6 réinscriptions, ce ne sont PAS des doublons : leurs
+--   e-mails diffèrent.
 SELECT nom, prenom, COUNT(*) AS nb_homonymes
 FROM abonnes
 GROUP BY nom, prenom
@@ -179,7 +182,7 @@ JOIN abonnes o
  AND o.date_inscription = d.date_inscription
  AND o.formule = d.formule
  AND o.id_station_ref <=> d.id_station_ref;
--- (test : 6 lignes, doublons 301 à 306)
+-- (6 lignes : doublons 324, 374, 424, 474, 524, 574 des abonnés 24, 74, ..., 274)
 
 -- Autre conséquence : la collation par défaut (utf8mb4_0900_ai_ci) ignore la casse,
 -- donc pour MySQL 'a@b.fr' = 'A@B.FR'. Une contrainte UNIQUE(email) serait refusée
@@ -222,10 +225,10 @@ GROUP BY d.id_abonne, d.nom, d.prenom, d.email, d.date_inscription, d.formule, d
 
 UPDATE trajets t
 JOIN abonnes_doublons d ON d.id_abonne = t.id_abonne
-SET t.id_abonne = d.id_abonne_conserve;          -- (test : 0 ligne)
+SET t.id_abonne = d.id_abonne_conserve;          -- (0 ligne)
 
 DELETE a FROM abonnes a
-JOIN abonnes_doublons d ON d.id_abonne = a.id_abonne;   -- (test : 6 lignes)
+JOIN abonnes_doublons d ON d.id_abonne = a.id_abonne;   -- (6 lignes)
 
 -- Les e-mails sont stockés en minuscules (pas de condition WHERE : avec une
 -- collation insensible à la casse, « email <> LOWER(email) » serait toujours faux).
@@ -237,11 +240,12 @@ COMMIT;
 -- =====================================================================
 -- 2 et 3. TRAJETS INEXPLOITABLES : DURÉE NÉGATIVE OU ABONNÉ INEXISTANT
 -- ---------------------------------------------------------------------
--- Constat 2 : des trajets se terminent AVANT d'avoir commencé (test : 16).
+-- Constat 2 : des trajets se terminent AVANT d'avoir commencé (17 lignes).
 --   Leur vraie durée est inconnue : inverser début et fin, ou mettre fin à NULL,
 --   reviendrait à inventer (et un fin NULL en ferait des trajets « en cours »).
 -- Constat 3 : des trajets pointent vers des abonnés 9000 à 9004, qui n'existent
---   pas (test : 6, tous sur l'id 9004). On ne peut ni les facturer ni les
+--   pas (6 lignes, toutes sur l'id 9003 : trajets 333, 733, 1133, 1533, 1933 et
+--   2333). On ne peut ni les facturer ni les
 --   rattacher à quelqu'un.
 SELECT id_trajet, id_abonne, debut, fin,
        TIMESTAMPDIFF(MINUTE, debut, fin) AS duree_min
@@ -284,10 +288,10 @@ SELECT t.id_trajet, t.id_abonne, t.id_velo, t.id_station_depart, t.id_station_ar
 FROM trajets t
 LEFT JOIN abonnes a ON a.id_abonne = t.id_abonne
 WHERE t.fin < t.debut
-   OR a.id_abonne IS NULL;                        -- (test : 22 lignes = 16 + 6)
+   OR a.id_abonne IS NULL;                        -- (23 lignes = 17 + 6, aucun trajet ne cumule les deux)
 
 DELETE t FROM trajets t
-JOIN trajets_rejetes r ON r.id_trajet = t.id_trajet;     -- (test : 22 lignes)
+JOIN trajets_rejetes r ON r.id_trajet = t.id_trajet;     -- (23 lignes)
 
 COMMIT;
 
@@ -297,7 +301,7 @@ COMMIT;
 -- ---------------------------------------------------------------------
 -- 4a. Plusieurs trajets en cours pour un même abonné (ou un même vélo).
 -- La règle 4.1 l'interdit, et l'index unique de 02_schema.sql serait refusé.
--- Ce cas n'apparaît pas avec la graine test (0), mais avec environ 3 % des
+-- Ce cas n'apparaît pas avec notre graine (0), mais avec environ 3 % des
 -- graines (deux des 6 trajets en cours tirés pour le même abonné).
 -- Choix : on garde le trajet en cours le PLUS RÉCENT, le seul qui peut encore
 -- être réellement en cours ; le plus ancien n'a jamais été clôturé. On l'archive :
@@ -310,7 +314,7 @@ WHERE t.fin IS NULL
                  AND (t2.id_abonne = t.id_abonne OR t2.id_velo = t.id_velo)
                  AND (t2.debut > t.debut
                       OR (t2.debut = t.debut AND t2.id_trajet > t.id_trajet)));
--- (test : 0 ligne)
+-- (0 ligne)
 
 START TRANSACTION;
 
@@ -328,13 +332,13 @@ WHERE t.fin IS NULL
                       OR (t2.debut = t.debut AND t2.id_trajet > t.id_trajet)));
 
 DELETE t FROM trajets t
-JOIN trajets_rejetes r ON r.id_trajet = t.id_trajet;      -- (test : 0 ligne)
+JOIN trajets_rejetes r ON r.id_trajet = t.id_trajet;      -- (0 ligne)
 
 COMMIT;
 
 -- 4b. Trajets en cours dont le vélo est rangé en station.
 -- Constat : un trajet en cours (fin NULL) signifie que le vélo roule, il ne peut
--- donc pas être dans une station. Or certains le sont (test : 3 sur 6).
+-- donc pas être dans une station. Or certains le sont (3 sur 6 : vélos 1, 18 et 30).
 SELECT t.id_trajet, t.id_abonne, t.debut, v.id_velo, v.etat, v.id_station
 FROM trajets t
 JOIN velos v ON v.id_velo = t.id_velo
@@ -351,13 +355,13 @@ WHERE t.fin IS NULL;
 -- mais c'est une zone d'ombre à signaler dans le journal.
 UPDATE velos v
 JOIN trajets t ON t.id_velo = v.id_velo AND t.fin IS NULL
-SET v.id_station = NULL;                           -- (test : 3 lignes)
+SET v.id_station = NULL;                           -- (3 lignes)
 
 
 -- =====================================================================
 -- 5 et 6. INTERVENTIONS JAMAIS CLÔTURÉES ET ÉTAT DES VÉLOS
 -- ---------------------------------------------------------------------
--- Constat : 10 interventions n'ont pas de date de fin (test : 10). Le sujet dit
+-- Constat : 10 interventions n'ont pas de date de fin (10 lignes). Le sujet dit
 -- qu'une date de fin vide signifie « intervention non terminée ». Mais pour
 -- CHACUNE, le vélo a ensuite effectué des dizaines de trajets :
 SELECT m.id_maintenance, m.id_velo, v.etat, m.date_debut, m.type_intervention,
@@ -372,10 +376,10 @@ LEFT JOIN trajets t
 WHERE m.date_fin IS NULL
 GROUP BY m.id_maintenance, m.id_velo, v.etat, m.date_debut, m.type_intervention
 ORDER BY m.id_velo;
--- (test : 10 lignes, de 25 à 73 trajets valides après le début de l'intervention)
+-- (10 lignes, de 6 à 68 trajets valides après le début de l'intervention)
 -- Un vélo en réparation ne roule pas : ces interventions sont terminées, mais
 -- personne n'a saisi la date de fin. Conséquence visible : 5 vélos sont
--- « disponibles » avec une intervention ouverte (contrôle 6).
+-- « disponibles » avec une intervention ouverte (contrôle 6 : vélos 6, 17, 28, 33, 40).
 
 -- Traitement : on clôture ces interventions à une date ESTIMÉE, qui est une borne
 -- sûre : le jour du premier trajet qui suit (au plus tard ce jour-là, le vélo
@@ -387,6 +391,19 @@ CREATE TABLE maintenances_clotures_estimees (
     id_maintenance       INT PRIMARY KEY,
     date_fin_estimee     DATE NOT NULL,
     nb_trajets_apres     INT NOT NULL,
+    motif                VARCHAR(150) NOT NULL,
+    date_archivage       DATETIME DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET = utf8mb4;
+
+-- Trace des vélos remis en service à la suite d'une clôture estimée (voir plus bas).
+-- Créée ici, AVANT la transaction : un CREATE TABLE valide implicitement la
+-- transaction en cours, il ne doit donc pas se trouver entre START et COMMIT.
+DROP TABLE IF EXISTS velos_remises_en_service;
+CREATE TABLE velos_remises_en_service (
+    id_velo              INT PRIMARY KEY,
+    ancien_etat          VARCHAR(20) NOT NULL,
+    ancienne_station     INT NULL,
+    id_maintenance       INT NOT NULL,
     motif                VARCHAR(150) NOT NULL,
     date_archivage       DATETIME DEFAULT CURRENT_TIMESTAMP
 ) DEFAULT CHARSET = utf8mb4;
@@ -405,11 +422,11 @@ JOIN trajets t
  AND t.fin > t.debut
  AND t.debut >= m.date_debut + INTERVAL 1 DAY
 WHERE m.date_fin IS NULL
-GROUP BY m.id_maintenance;                         -- (test : 10 lignes)
+GROUP BY m.id_maintenance;                         -- (10 lignes)
 
 UPDATE maintenances m
 JOIN maintenances_clotures_estimees e ON e.id_maintenance = m.id_maintenance
-SET m.date_fin = e.date_fin_estimee;               -- (test : 10 lignes)
+SET m.date_fin = e.date_fin_estimee;               -- (10 lignes)
 
 -- Les interventions qui restent ouvertes sont réelles : le vélo correspondant doit
 -- être en maintenance et hors station (règle que fera respecter le trigger de C4).
@@ -417,15 +434,47 @@ UPDATE velos v
 SET v.etat = 'en_maintenance', v.id_station = NULL
 WHERE v.etat = 'disponible'
   AND EXISTS (SELECT 1 FROM maintenances m
-               WHERE m.id_velo = v.id_velo AND m.date_fin IS NULL);   -- (test : 0 ligne)
+               WHERE m.id_velo = v.id_velo AND m.date_fin IS NULL);   -- (0 ligne :
+--   les 10 interventions ouvertes ont toutes été clôturées ci-dessus)
+
+-- Vélo qui SORT de maintenance (zone d'ombre du sujet, décision prise le 20/12).
+-- Un vélo « en_maintenance » dont on vient de clôturer l'intervention par estimation,
+-- et qui n'en a plus aucune d'ouverte, est remis en service : état « disponible »,
+-- sans station. C'est la même règle que le trigger de C4 appliquera à la clôture
+-- d'une intervention : une seule règle pour tout le projet.
+--   Pourquoi sans station ? On ne sait pas où le vélo a été déposé ; et un vélo
+--   pris par un trajet en cours est « disponible et hors station », comme après
+--   emprunter_velo (C2) et comme en §4b.
+-- Options écartées : laisser « en_maintenance » (notre nettoyage créerait alors une
+-- anomalie de plus : contrôle 7 de 4 à 5) ; ne pas clôturer l'intervention (le vélo
+-- a pourtant roulé ensuite) ; « hors_service » (rien ne l'indique).
+-- On ne touche pas aux vélos déjà « en_maintenance » sans intervention ouverte dans
+-- l'état brut (cas inverse ci-dessous) : aucune clôture de notre part ne les concerne.
+INSERT INTO velos_remises_en_service
+    (id_velo, ancien_etat, ancienne_station, id_maintenance, motif)
+SELECT v.id_velo, v.etat, v.id_station, MAX(e.id_maintenance),
+       'intervention clôturée par estimation (01 §5) : vélo remis en service, sans station'
+FROM velos v
+JOIN maintenances m                   ON m.id_velo = v.id_velo
+JOIN maintenances_clotures_estimees e ON e.id_maintenance = m.id_maintenance
+WHERE v.etat = 'en_maintenance'
+  AND NOT EXISTS (SELECT 1 FROM maintenances m2
+                   WHERE m2.id_velo = v.id_velo AND m2.date_fin IS NULL)
+GROUP BY v.id_velo, v.etat, v.id_station;          -- (1 ligne : vélo 27, intervention 96)
+
+UPDATE velos v
+JOIN velos_remises_en_service r ON r.id_velo = v.id_velo
+SET v.etat = 'disponible', v.id_station = NULL;    -- (1 ligne)
 
 COMMIT;
 
 -- Cas inverse, NON corrigé : vélos « en_maintenance » sans intervention ouverte
--- (test : 2, les vélos 25 et 38). On ne sait ni quand l'intervention a commencé,
--- ni dans quelle station remettre le vélo : corriger serait inventer.
--- On les laisse en l'état et on le signale dans le journal. (Détail amusant : ces
--- deux vélos sont aussi ceux de deux trajets en cours.)
+-- (4 dans l'état brut : vélos 11, 25, 31, 32). On ne sait ni quand l'intervention a
+-- commencé, ni dans quelle station remettre le vélo : corriger serait inventer.
+-- On les laisse en l'état et on le signale dans le journal.
+-- Ils sont toujours 4 après le traitement (4 lignes) : sans la remise en service
+-- ci-dessus, le vélo 27 (intervention 96 ouverte le 13/01/2026, clôturée au 06/03/2026
+-- par estimation) serait venu s'y ajouter.
 SELECT v.id_velo, v.etat,
        (SELECT MAX(m.date_fin) FROM maintenances m WHERE m.id_velo = v.id_velo) AS derniere_fin
 FROM velos v
@@ -437,7 +486,7 @@ WHERE v.etat = 'en_maintenance'
 -- =====================================================================
 -- 7. INTERVENTIONS SANS COÛT
 -- ---------------------------------------------------------------------
--- Constat : test : 7 interventions ont un coût NULL.
+-- Constat : 7 interventions ont un coût NULL (7 lignes).
 SELECT id_maintenance, id_velo, date_debut, type_intervention, cout
 FROM maintenances
 WHERE cout IS NULL;
@@ -468,9 +517,9 @@ JOIN trajets t2
  AND t2.debut < t1.fin
 WHERE t1.fin > t1.debut AND t2.fin > t2.debut
 ORDER BY t1.id_velo, t1.debut;
--- (test : 97 paires, 190 trajets différents impliqués, soit environ 8 % des trajets)
+-- (109 lignes = 109 paires ; 207 trajets différents impliqués, soit 8,4 % des 2 477 trajets)
 -- Choix : CONSERVÉS et signalés. Rien ne permet de savoir lequel des deux trajets
--- est faux, et en supprimer environ 190 fausserait toutes les statistiques.
+-- est faux, et en supprimer 207 fausserait toutes les statistiques.
 -- (B10 y revient avec l'analyse détaillée.)
 
 
@@ -488,9 +537,9 @@ WHERE t.fin > t.debut
   AND DATE(t.debut) > m.date_debut
   AND DATE(t.debut) < m.date_fin
 ORDER BY t.id_velo, t.debut;
--- (test : 93 trajets dans l'état brut, 92 après traitement : l'un d'eux était un
---  trajet orphelin, archivé en section 2. Les clôtures estimées de la section 5
---  n'en ajoutent aucun : elles tombent le jour même du premier trajet suivant.)
+-- (92 lignes, dans l'état brut comme après traitement : aucun de ces trajets n'a été
+--  archivé en section 2, et les clôtures estimées de la section 5 n'en ajoutent
+--  aucun : elles tombent le jour même du premier trajet suivant.)
 -- Choix : CONSERVÉS et signalés, comme les chevauchements.
 
 
@@ -498,12 +547,13 @@ ORDER BY t.id_velo, t.debut;
 -- 10. VÉRIFICATION APRÈS TRAITEMENT
 -- =====================================================================
 SELECT * FROM v_audit ORDER BY num;
--- Attendu (test) : 1 → 0 · 2 → 0 · 3 → 0 · 4 → 0 · 5 → 0 · 6 → 0
---                  7 → 2 (conservé) · 8 → 7 (conservé) · 9 → 190 · 10 → 92 (conservés)
---                  11 à 20 → 0
+-- Obtenu (graine 12507072) : 1 → 0 · 2 → 0 · 3 → 0 · 4 → 0 · 5 → 0 · 6 → 0
+--   7 → 4 (conservés, voir §5-6) · 8 → 7 (conservé)
+--   9 → 207 · 10 → 92 (conservés) · 11 à 20 → 0 · 21 → 6 · 22 → 34
 SELECT 'abonnes' AS table_name, COUNT(*) AS nb_lignes FROM abonnes
 UNION ALL SELECT 'trajets', COUNT(*) FROM trajets
 UNION ALL SELECT 'abonnes_doublons', COUNT(*) FROM abonnes_doublons
 UNION ALL SELECT 'trajets_rejetes', COUNT(*) FROM trajets_rejetes
-UNION ALL SELECT 'maintenances_clotures_estimees', COUNT(*) FROM maintenances_clotures_estimees;
--- Attendu (test) : 300 / 2478 / 6 / 22 / 10
+UNION ALL SELECT 'maintenances_clotures_estimees', COUNT(*) FROM maintenances_clotures_estimees
+UNION ALL SELECT 'velos_remises_en_service', COUNT(*) FROM velos_remises_en_service;
+-- Obtenu : 300 / 2477 / 6 / 23 / 10 / 1

@@ -9,9 +9,10 @@
   du groupe et avec des paramètres tirés de **son propre** numéro étudiant. Chacun doit donc comprendre tout le projet.
 - Répartition : A (qualité des données et schéma), B (requêtes), C (fonction, procédures, trigger),
   D (diagnostic) + E (bonus concurrence) + assemblage du journal. Responsable de chaque partie : voir `journal.md`.
+  Au 20/12, Thomas Santos réalise seul l'ensemble du travail (à refléter honnêtement dans la fiche de contribution).
 - Graine du groupe (plus petit des 4 numéros étudiants) : **12507072**, déjà inscrite dans `sql/velos_generation.sql`
-  (seule modification autorisée) et graine par défaut de `scripts/rejouer`. Les chiffres « (test : n) » déjà écrits viennent
-  de la graine provisoire 12345678 (utile pour comparer avec les tests faits sur claude.ai).
+  (seule modification autorisée) et graine par défaut de `scripts/rejouer`. Les chiffres en commentaire de 01 et 02 ont
+  été recalculés avec cette graine le 20/12 (MySQL 8.0.46).
 - Paramètres de B avec la graine du groupe (calculés avec MySQL le 20/12) : @p_station = **1** (Gare Centrale),
   @p_mois = **3** (mars 2026), @p_seuil = **10**.
 - ⚠ Dates à vérifier : le planning (`planning/planning_velocite.tex`) fixe des points le 27/12 et le 03/01, après la
@@ -95,8 +96,10 @@ Livrable final : `Groupe_N_NOM1_NOM2_NOM3_NOM4.zip`, déposé par **chacun des 4
 - `02_schema.sql` : NOT NULL, CHECK, UNIQUE, clés étrangères (RESTRICT), `AUTO_INCREMENT` sur `trajets` et
   `maintenances`, colonne `montant`, index uniques fonctionnels « un seul trajet en cours par abonné / par vélo »,
   4 index justifiés par B, table `abonnements` (périodes avec reconduction tacite) migrée par INSERT ... SELECT.
-- Les chiffres `(test : n)` en commentaire viennent de la graine provisoire 12345678 : **à remplacer** par ceux de la
-  graine du groupe. Les décisions de traitement restent **à valider en groupe**.
+- Chiffres en commentaire : graine du groupe 12507072 (mis à jour le 20/12, rejeu vérifié). Les décisions de traitement
+  restent **à valider**. Décision D-01 (journal) : un vélo dont l'intervention est clôturée repasse « disponible », sans
+  station (vélo 27, trace dans `velos_remises_en_service`) ; le trigger de C4 devra appliquer la même règle.
+  Point ouvert : vélos 20 et 21 « hors_service » alors qu'ils ont un trajet en cours (non détecté par `v_audit`).
 
 ## Pièges MySQL déjà rencontrés
 - Collation par défaut `utf8mb4_0900_ai_ci` : comparaisons et UNIQUE **insensibles à la casse**.
