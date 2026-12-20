@@ -1,6 +1,25 @@
+# LaTeX (planning)
 *.aux
 *.log
 *.out
 *.synctex.gz
 *.fls
 *.fdb_latexmk
+
+# Sorties de scripts/rejouer (copies de la génération avec la graine, résultats)
+logs/
+
+# Identifiants MySQL : ne JAMAIS les mettre dans la repo
+.my.cnf
+my.cnf
+my.ini
+.mylogin.cnf
+*.env
+
+# Fichiers temporaires (Word ouvert, Windows, Mac, éditeurs)
+~$*
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
