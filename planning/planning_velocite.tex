@@ -1,0 +1,106 @@
+% Planning du groupe - Projet MySQL VéloCité (1 page)
+% Compiler : pdflatex planning_velocite.tex
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[margin=1.3cm,top=1.1cm,bottom=1.1cm]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{tabularx,booktabs,array}
+\usepackage{enumitem}
+\usepackage{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlist{nosep,leftmargin=1.1em}
+
+% ---------- À MODIFIER ICI ----------
+\newcommand{\pointUn}{Dimanche 27 décembre 2026}
+\newcommand{\pointDeux}{Dimanche 3 janvier 2027}
+\newcommand{\rendu}{\underline{\hspace{3cm}} (voir l'enseignant)}
+% ------------------------------------
+
+\definecolor{velo}{HTML}{0B6E4F}
+\definecolor{clair}{HTML}{E8F3EE}
+\definecolor{gris}{HTML}{555555}
+\newcommand{\titre}[1]{\vspace{4pt}{\color{velo}\large\bfseries #1}\par\vspace{2pt}}
+\newcommand{\pers}[1]{\textbf{\color{velo}#1}}
+
+\begin{document}
+
+% ---------- En-tête ----------
+\begin{tcolorbox}[colback=velo,colframe=velo,coltext=white,arc=2mm,
+  left=6pt,right=6pt,top=4pt,bottom=4pt]
+{\LARGE\bfseries Projet MySQL VéloCité}\hfill{\large Planning du groupe}\\[1pt]
+Licence 2 -- Base de programmation MySQL \textbullet\ Groupe de 4 :
+\textbf{Thomas, Antoni, David, Justin}
+\end{tcolorbox}
+
+% ---------- Le sujet ----------
+\titre{De quoi il s'agit}
+La ville de Marinville lance \textbf{VéloCité}, un réseau de vélos en libre-service
+(12 stations, 40 vélos, 306 abonnés, 2500 trajets, 120 maintenances).
+On reprend sa base de données \textbf{volontairement brute et imparfaite} :
+on l'\textbf{audite}, on la \textbf{fiabilise} (contraintes, index), on l'\textbf{interroge}
+(requêtes de suivi), puis on ajoute la \textbf{logique métier} (tarif, emprunt, restitution, maintenance).
+Les données dépendent de la \textbf{graine du groupe} = le plus petit de nos 4 numéros étudiants
+(à mettre dans \texttt{@seed} de \texttt{velos\_generation.sql}). Prérequis : \textbf{MySQL 8.0.16+} sur la machine de \emph{chacun}
+(pas MariaDB, pas XAMPP/WAMP).
+Note : 12 pts de rendu commun + 8 pts de fiche individuelle (+2 bonus).
+\textbf{Chacun doit comprendre tout le projet} : la fiche individuelle pose des questions pièges sur nos propres données.
+
+% ---------- Les parties ----------
+\titre{Les parties du travail}
+\renewcommand{\arraystretch}{1.25}
+\rowcolors{2}{clair}{white}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}X >{\ttfamily\small}p{3.5cm} p{2.2cm}@{}}
+\toprule
+\rowcolor{white}\textbf{Partie (barème)} & \textbf{Contenu} & \normalfont\bfseries Fichiers & \textbf{Responsable} \\
+\midrule
+\textbf{A} -- Qualité \& schéma (3) & A1 audit : $\geq$ 4 catégories d'anomalies (requête, nb de lignes, traitement). A2 \texttt{ALTER TABLE} : FK, NOT NULL, UNIQUE, CHECK, auto-incrément, colonne \texttt{montant}, index justifiés. A3 table \texttt{abonnements} + migration. & 01\_anomalies.sql 02\_schema.sql & \dotfill \\
+\textbf{B} -- Requêtes (4) & B1 à B10 en une seule instruction chacune (CTE conseillées), avec les paramètres du groupe et le nombre de lignes en commentaire. B9 en CTE récursive. & 03\_requetes.sql & \dotfill \\
+\textbf{C} -- Programmation (3) & C1 fonction \texttt{tarif\_trajet} + table de $\geq$ 8 tests. C2 \texttt{emprunter\_velo}, C3 \texttt{restituer\_velo} (transactions). C4 trigger(s) maintenance. C5 scénario de test. & 04\_programmation.sql 04\_tests.sql & \dotfill \\
+\textbf{D} -- Diagnostic (2) & D1 à D5 : défaut, preuve chiffrée sur notre base, correction (EXPLAIN avant/après pour D5). & 05\_diagnostic.sql & \dotfill \\
+\textbf{E} -- Bonus (+2) \& assemblage & E : deux sessions en parallèle, \texttt{FOR UPDATE}. Journal de décisions, capture de vérification, zip final. & 06\_bonus.sql journal.pdf & \dotfill \\
+\bottomrule
+\end{tabularx}
+
+\smallskip
+{\small\color{gris}La répartition est à décider entre nous et à déclarer dans la fiche de contribution.
+Chacun relit et teste au moins une autre partie que la sienne (à noter aussi dans la fiche).}
+
+% ---------- Planning ----------
+\titre{Planning des deux prochains points}
+\begin{tcolorbox}[colback=clair,colframe=velo,arc=2mm,left=5pt,right=5pt,top=3pt,bottom=3pt,
+  title={Point 1 -- \pointUn},fonttitle=\bfseries]
+\textbf{Avant le point :}
+\begin{itemize}
+\item \textbf{Tous} : MySQL 8 installé, \texttt{SELECT VERSION();} commence par 8. Graine fixée, script lancé, comptage 12 / 40 / 306 / 2500 / 120 vérifié.
+\item Répartition des parties choisie et notée dans le tableau ci-dessus.
+\item Objectifs : A1 terminé (anomalies + nombre de lignes), premier jet de A2 (en gardant les erreurs MySQL rencontrées) ; paramètres calculés et B1 à B5 écrits ; C1 \texttt{tarif\_trajet} + tests ; D1 à D4 analysés.
+\end{itemize}
+\textbf{Pendant le point :} valider les choix de nettoyage de A1 (ils changent les résultats de B, C, D) et lister les zones d'ombre pour le journal.
+\end{tcolorbox}
+\vspace{-2pt}
+\begin{tcolorbox}[colback=clair,colframe=velo,arc=2mm,left=5pt,right=5pt,top=3pt,bottom=3pt,
+  title={Point 2 -- \pointDeux},fonttitle=\bfseries]
+\textbf{Avant le point :}
+\begin{itemize}
+\item Objectifs : A2 + A3 finis ; B6 à B10 finis ; C2 à C5 finis ; D5 (EXPLAIN) + bonus E.
+\item \textbf{Tous} : remplir sa ligne du journal (décisions, usage de l'IA, contribution).
+\end{itemize}
+\textbf{Pendant le point :} rejouer \textbf{01 à 05 dans l'ordre} sur une base neuve, sans erreur ; relecture croisée ; assemblage de
+\texttt{Groupe\_N\_NOM1\_NOM2\_NOM3\_NOM4.zip}. Date de rendu : \rendu.
+\end{tcolorbox}
+
+% ---------- Règles ----------
+\titre{Règles pour travailler ensemble dans le dépôt}
+\begin{itemize}
+\item Un fichier SQL par partie, nommé comme dans le sujet ; ne jamais modifier \texttt{velos\_generation.sql} sauf la graine.
+\item Le script de génération \textbf{efface tout} : nos travaux vivent uniquement dans les fichiers 01 à 06, rejouables (\texttt{DROP ... IF EXISTS}).
+\item Tout chiffre est vérifié sur \emph{notre} base. Usage de l'IA autorisé mais \textbf{toujours déclaré}, question par question.
+\item Chaque décision sur une zone d'ombre (trajet dont la fin précède le début, expiration d'abonnement, vélo après maintenance\dots) est notée dans le journal (2 pages max).
+\end{itemize}
+
+\end{document}
