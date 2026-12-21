@@ -5,7 +5,7 @@
 --  ⚠ AVANT D'EXÉCUTER : remplacez la valeur ci-dessous par la GRAINE DE VOTRE GROUPE : le plus petit des numéros
 --  étudiant des membres (nombre entier). Vos données dépendent de cette valeur.
 -- =====================================================================
-SET @seed = 12345678;   -- <-- GRAINE DU GROUPE ICI
+SET @seed = 12507072;   -- <-- GRAINE DU GROUPE ICI
 
 -- Placez-vous dans votre base de travail avant d'exécuter ce script :
 -- USE nom_de_votre_base;
