@@ -5,8 +5,8 @@
 --   B1, B2, B9 : filtre du mois écrit debut >= @mois_debut AND debut < @mois_fin
 --     (une fonction sur la colonne, YEAR(debut) ou MONTH(debut), empêche l'usage de
 --      l'index : c'est le défaut de D5) ;
---   B7 : un seul trajet par abonné, même en cas d'égalité (ROW_NUMBER) ;
 --   B9 : les jours sont générés de @mois_debut à @mois_fin (exclu), pour tout mois ;
+--   + correction par Antoni avec Claude Code (22/12) B7 : un seul trajet par abonné, même en cas d'égalité (ORDER BY  DESC et LIMIT) ;
 --   chiffres remesurés après la partie A finalisée (2 471 trajets, plus aucun en cours).
 
 SET NAMES utf8mb4;
@@ -115,24 +115,23 @@ ORDER BY cout_total DESC;
 -- trajets dont la durée = la durée max de l'abonné. Sur notre base, elle renvoie
 -- 16 lignes pour 15 abonnés : l'abonné 261 a deux trajets de 28 min (981 et 2159)
 -- et apparaît deux fois, alors que le sujet demande UN SEUL trajet par abonné.
--- Correction : ROW_NUMBER() numérote les trajets de chaque abonné (PARTITION BY),
--- du plus long au plus court ; on garde le numéro 1. En cas d'égalité, on garde le
--- plus ancien (debut), puis le plus petit id_trajet (journal, D-11).
+-- Correction : je choisis directement le trajet avec ORDER BY durée DESC, id_trajet 
+-- LIMIT 1. En cas d'égalité, on garde le plus petit id.
 -- Les abonnés sans trajet valide n'apparaîtraient pas : aucun ici (15 abonnés ont la
 -- station 1 comme référence, et tous ont au moins un trajet valide).
-WITH classement AS (
 SELECT a.id_abonne, a.nom, a.prenom, t.id_trajet,
-TIMESTAMPDIFF(MINUTE, t.debut, t.fin) AS duree_min,
-ROW_NUMBER() OVER (PARTITION BY a.id_abonne
-                   ORDER BY TIMESTAMPDIFF(MINUTE, t.debut, t.fin) DESC, t.debut, t.id_trajet) AS rang
+TIMESTAMPDIFF(MINUTE, t.debut, t.fin) AS duree_min
 FROM abonnes a
 JOIN trajets t ON t.id_abonne = a.id_abonne
 WHERE a.id_station_ref = @p_station AND t.fin IS NOT NULL AND t.fin > t.debut
-)
-SELECT id_abonne, nom, prenom, id_trajet, duree_min
-FROM classement
-WHERE rang = 1
-ORDER BY duree_min DESC, id_abonne;
+AND t.id_trajet = (
+SELECT t2.id_trajet FROM trajets t2
+WHERE t2.id_abonne = a.id_abonne
+AND t2.fin IS NOT NULL
+AND t2.fin > t2.debut
+ORDER BY TIMESTAMPDIFF(MINUTE, t2.debut, t2.fin) DESC, t2.id_trajet
+LIMIT 1 )
+ORDER BY duree_min DESC;
 -- 15 lignes (une par abonné), le plus long : abonné 15 (Petit Zoe), 60 min
 -- abonné 261 : trajet 981 (07/04, 28 min) gardé, 2159 (24/06, 28 min) écarté
 
