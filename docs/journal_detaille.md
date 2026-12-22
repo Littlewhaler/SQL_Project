@@ -107,7 +107,7 @@ est d'abord archivée avec son motif ; ce qu'on ne peut pas trancher est conserv
 - **Choix : (3) `NULL`**, qui veut dire « montant indéterminable ». Un 0 ferait croire à un trajet gratuit et fausserait
   les recettes ; une erreur ferait échouer toute une requête (par exemple le calcul des 2 471 montants) pour une seule
   ligne fausse. Formule et type sont comparés sans tenir compte de la casse, comme le CHECK de `abonnes.formule`.
-  Table de tests : 18 cas, 18 OK (dont 10/11, 30/31, 45/46 min, plafond, électrique en période gratuite).
+  Table de tests : 21 cas, 21 OK (dont 10/11, 30/31, 45/46 min, plafond, électrique en période gratuite).
 
 ### D-14 — C3 : comment compter les minutes d'un trajet ? (C)
 - **Question.** `TIMESTAMPDIFF(MINUTE, …)` tronque les secondes : 10 min 30 s compteraient 10 min, soit une tranche.
@@ -128,21 +128,23 @@ est d'abord archivée avec son motif ; ce qu'on ne peut pas trancher est conserv
 ### D-16 — C2, C3 : que faire d'un appel incorrect ? (C)
 - **Choix.** Refus avec un message explicite et `ROLLBACK` : rien n'est modifié. Station pleine pour C3 : le trajet
   reste en cours, l'abonné peut rendre le vélo ailleurs. Les places occupées sont comptées sur tous les vélos présents.
-  Une erreur MySQL imprévue est captée (handler) : annulation et message, au lieu d'interrompre le programme appelant.
+  Chaque vérification remplit le message ; à la fin, `COMMIT` si le message commence par « OK », sinon `ROLLBACK`.
+  19 appels testés (C5), 19 conformes, base remise à l'identique.
 
 ### D-17 — C4 : où est le vélo après une maintenance ? (C, confirme D-01)
 - **Options.** (1) Retour dans sa station d'origine ; (2) dans la station la plus vide ; (3) « disponible », sans station.
 - **Choix : (3)**, la règle déjà appliquée au vélo 27 en A1 (D-01) : en changer créerait une incohérence. L'atelier ne
   se trouve dans aucune station, et la station d'origine peut être pleine entre-temps. Pour qu'il redevienne
-  réellement *utilisable*, la procédure `replacer_velo` le remet dans une station non pleine (contrôles de C3).
+  réellement *utilisable*, l'équipe le remet dans une station non pleine (un `UPDATE` de `velos.id_station`, testé en C5).
   Précisions : s'il reste une autre intervention ouverte, le vélo reste « en_maintenance » ; un vélo déclaré
   « hors_service » entre-temps le reste ; ouvrir une intervention sur un vélo en cours de trajet est refusé (on le
-  restitue d'abord). Les triggers ne touchent que les modifications futures ; 01 a mis l'existant en cohérence.
+  restitue d'abord ; `SIGNAL`, erreur 1644). Deux triggers seulement (ouverture, clôture). Les triggers ne touchent que les modifications futures ; 01 a mis l'existant en cohérence.
 
 ### D-18 — C2, C3 : deux appels simultanés (C, prépare E)
 - **Question.** Deux personnes empruntent le même vélo, ou rendent un vélo dans la dernière place libre, en même temps.
-- **Choix.** `SELECT … FOR UPDATE` dans la transaction : les lignes de l'abonné et du vélo (C2), du trajet et de la
-  station (C3) sont verrouillées jusqu'au `COMMIT` ; le second appel attend, puis voit l'état à jour et est refusé.
+- **Choix.** `SELECT … FOR UPDATE` dans la transaction : la ligne du vélo (C2) et celle de la station (C3) sont
+  verrouillées jusqu'au `COMMIT` ; le second appel attend, puis voit l'état à jour et est refusé. Vérifié le 22/12 avec
+  deux sessions et une copie de C2 avec `SLEEP(5)` : la seconde attend la fin de la première, puis « vélo dans aucune station ».
   Les index uniques de A2 (un trajet en cours par abonné et par vélo) restent un filet de sécurité.
 
 ### D-19 — Partie D : sur quelle base prouver les défauts ? (D, David ; structure S1)
