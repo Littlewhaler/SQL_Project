@@ -1,6 +1,13 @@
 -- Partie B : requêtes
 -- A lancer après velos_generation.sql, 01_anomalies.sql et 02_schema.sql
 -- Les nombres de lignes viennent de notre base (graine 12507072)
+-- Auteur : Antoni (21/12). Corrections d'intégration (22/12, Thomas avec Claude Code) :
+--   B1, B2, B9 : filtre du mois écrit debut >= @mois_debut AND debut < @mois_fin
+--     (une fonction sur la colonne, YEAR(debut) ou MONTH(debut), empêche l'usage de
+--      l'index : c'est le défaut de D5) ;
+--   B7 : un seul trajet par abonné, même en cas d'égalité (ROW_NUMBER) ;
+--   B9 : les jours sont générés de @mois_debut à @mois_fin (exclu), pour tout mois ;
+--   chiffres remesurés après la partie A finalisée (2 471 trajets, plus aucun en cours).
 
 SET NAMES utf8mb4;
 -- USE nom_de_votre_base;
@@ -18,25 +25,27 @@ SET @mois_fin   = @mois_debut + INTERVAL 1 MONTH;                     -- 1er avr
 -- LEFT JOIN pour garder les stations à 0, et les conditions sont dans le ON
 -- sinon le WHERE enlève les stations sans départ
 -- COUNT(t.id_trajet) et pas COUNT(*) sinon une station vide compte 1
+-- debut < @mois_fin (et pas <= 31 mars) : un DATETIME du 31 mars à 18h est bien compté
+-- en cas d'égalité, on trie par numéro de station pour un ordre toujours identique
 SELECT s.id_station, s.nom, COUNT(t.id_trajet) AS nb_departs FROM stations s
 LEFT JOIN trajets t ON t.id_station_depart = s.id_station
-AND YEAR(t.debut) = 2026
-AND MONTH(t.debut) = @p_mois
+AND t.debut >= @mois_debut
+AND t.debut <  @mois_fin
 AND t.fin IS NOT NULL
 AND t.fin > t.debut
 GROUP BY s.id_station, s.nom
-ORDER BY nb_departs DESC;
+ORDER BY nb_departs DESC, s.id_station;
 -- 12 lignes
 
 
 -- B2 : abonnés mensuels sans trajet valide en mars
--- on prend la formule actuelle sans regarder la date d'inscription (cf journal)
+-- on prend la formule actuelle sans regarder la date d'inscription (journal, D-10)
 -- NOT IN marche bien ici car id_abonne ne peut pas être NULL dans trajets
 SELECT id_abonne, nom, prenom FROM abonnes
 WHERE formule = 'mensuel' 
 AND id_abonne NOT IN (
 SELECT id_abonne FROM trajets
-WHERE YEAR(debut) = 2026 AND MONTH(debut) = @p_mois AND fin IS NOT NULL AND fin > debut )
+WHERE debut >= @mois_debut AND debut < @mois_fin AND fin IS NOT NULL AND fin > debut )
 ORDER BY id_abonne;
 -- 22 lignes
 
@@ -51,7 +60,8 @@ WHERE t.fin IS NOT NULL AND t.fin > t.debut
 GROUP BY v.type_velo
 ORDER BY v.type_velo;
 -- 2 lignes : classique 1986 trajets / 31.7 min, electrique 485 trajets / 32.2 min
--- ça fait 2471 trajets valides au total (2477 - les 6 en cours)
+-- ça fait 2471 trajets valides au total : tous les trajets restants après la partie A
+-- (les 6 trajets « en cours » ont été archivés, journal D-08)
 
 
 -- B4 : abonnés avec au moins 10 trajets valides
@@ -64,8 +74,9 @@ JOIN abonnes a ON a.id_abonne = t.id_abonne
 WHERE t.fin IS NOT NULL AND t.fin > t.debut
 GROUP BY a.id_abonne, a.nom, a.prenom
 HAVING COUNT(*) >= @p_seuil
-ORDER BY nb_trajets DESC;
+ORDER BY nb_trajets DESC, a.id_abonne;
 -- 91 lignes, le max c'est 16 trajets (abonnés 245 et 290)
+-- en cas d'égalité, tri par numéro d'abonné pour un ordre toujours identique
 
 
 -- B5 : vélos présents et taux de remplissage par station
@@ -75,9 +86,10 @@ ROUND(COUNT(v.id_velo) * 100 / s.capacite, 1) AS taux_remplissage_pct
 FROM stations s
 LEFT JOIN velos v ON v.id_station = s.id_station
 GROUP BY s.id_station, s.nom, s.capacite
-ORDER BY taux_remplissage_pct DESC;
+ORDER BY taux_remplissage_pct DESC, s.id_station;
 -- 12 lignes, la plus remplie c'est Place du Marché (28.6 %)
--- 25 vélos sont en station, les 15 autres ont id_station à NULL
+-- 28 vélos sont en station, les 12 autres ont id_station à NULL (7 hors service,
+-- 4 en maintenance, et le vélo 27 remis en service sans station : journal D-01)
 
 
 -- B6 : vélos dont le coût de maintenance dépasse la moyenne
@@ -99,26 +111,37 @@ ORDER BY cout_total DESC;
 
 
 -- B7 : trajet le plus long de chaque abonné de la station 1
--- on garde un trajet seulement si sa durée = la durée max de cet abonné
--- (sous-requête avec MAX, comme dans le TD2)
--- les abonnés sans trajet valide n'apparaissent pas (cf journal)
+-- Première version (sous-requête avec MAX, comme dans le TD2) : elle garde TOUS les
+-- trajets dont la durée = la durée max de l'abonné. Sur notre base, elle renvoie
+-- 16 lignes pour 15 abonnés : l'abonné 261 a deux trajets de 28 min (981 et 2159)
+-- et apparaît deux fois, alors que le sujet demande UN SEUL trajet par abonné.
+-- Correction : ROW_NUMBER() numérote les trajets de chaque abonné (PARTITION BY),
+-- du plus long au plus court ; on garde le numéro 1. En cas d'égalité, on garde le
+-- plus ancien (debut), puis le plus petit id_trajet (journal, D-11).
+-- Les abonnés sans trajet valide n'apparaîtraient pas : aucun ici (15 abonnés ont la
+-- station 1 comme référence, et tous ont au moins un trajet valide).
+WITH classement AS (
 SELECT a.id_abonne, a.nom, a.prenom, t.id_trajet,
-TIMESTAMPDIFF(MINUTE, t.debut, t.fin) AS duree_min
+TIMESTAMPDIFF(MINUTE, t.debut, t.fin) AS duree_min,
+ROW_NUMBER() OVER (PARTITION BY a.id_abonne
+                   ORDER BY TIMESTAMPDIFF(MINUTE, t.debut, t.fin) DESC, t.debut, t.id_trajet) AS rang
 FROM abonnes a
 JOIN trajets t ON t.id_abonne = a.id_abonne
 WHERE a.id_station_ref = @p_station AND t.fin IS NOT NULL AND t.fin > t.debut
-AND TIMESTAMPDIFF(MINUTE, t.debut, t.fin) = (
-SELECT MAX(TIMESTAMPDIFF(MINUTE, t2.debut, t2.fin)) FROM trajets t2
-WHERE t2.id_abonne = a.id_abonne AND t2.fin IS NOT NULL AND t2.fin > t2.debut
 )
-ORDER BY duree_min DESC;
--- 15 lignes, le plus long : abonné 15 (Petit Zoe), 60 min
--- chaque abonné n'apparaît qu'une fois, donc pas d'égalité sur nos données
+SELECT id_abonne, nom, prenom, id_trajet, duree_min
+FROM classement
+WHERE rang = 1
+ORDER BY duree_min DESC, id_abonne;
+-- 15 lignes (une par abonné), le plus long : abonné 15 (Petit Zoe), 60 min
+-- abonné 261 : trajet 981 (07/04, 28 min) gardé, 2159 (24/06, 28 min) écarté
 
 
 -- B8 : trajets par semaine + semaine d'avant + variation en %
 -- WEEK(debut, 1) donne le numéro de la semaine (du lundi au dimanche)
 -- la semaine d'avant c'est juste le numéro - 1 (tout est en 2026)
+-- et les semaines 9 à 36 se suivent sans trou (vérifié : 28 semaines), donc la
+-- semaine numéro - 1 est toujours la semaine précédente réelle
 -- LEFT JOIN sinon la 1ère semaine disparaît (elle n'a pas de semaine avant)
 WITH semaines AS (
 SELECT WEEK(debut, 1) AS semaine, COUNT(*) AS nb_trajets
@@ -136,25 +159,30 @@ ORDER BY s.semaine;
 -- sont incomplètes donc +506.3 % et -87 % ça ne veut rien dire
 
 
--- B9 : trajets valides par jour en mars, même les jours à 0
--- la CTE récursive crée les numéros de jour de 1 à 31 (mars a 31 jours)
+-- B9 : trajets valides par jour du mois @p_mois, même les jours à 0
+-- la CTE récursive crée les DATES du mois : elle part de @mois_debut et ajoute un jour
+-- tant qu'on reste avant @mois_fin. Le nombre de jours (28 à 31) s'adapte donc au mois
+-- (avec des numéros 1 à 31 écrits en dur, un mois d'avril afficherait un « 31 avril »).
+-- CAST(... AS DATE) : une variable @ garde une date sous forme de texte ; la CTE doit
+-- partir d'une vraie date pour que jour + INTERVAL 1 DAY reste une date.
 -- puis on compte les trajets de chaque jour avec un LEFT JOIN comme en B1
 WITH RECURSIVE jours AS (
-SELECT 1 AS jour
+SELECT CAST(@mois_debut AS DATE) AS jour
 UNION ALL
-SELECT jour + 1 FROM jours
-WHERE jour < 31
+SELECT jour + INTERVAL 1 DAY FROM jours
+WHERE jour + INTERVAL 1 DAY < @mois_fin
 )
 SELECT j.jour, COUNT(t.id_trajet) AS nb_trajets FROM jours j
-LEFT JOIN trajets t ON YEAR(t.debut) = 2026
-AND MONTH(t.debut) = @p_mois
-AND DAY(t.debut) = j.jour
+LEFT JOIN trajets t ON t.debut >= j.jour
+AND t.debut < j.jour + INTERVAL 1 DAY
 AND t.fin IS NOT NULL
 AND t.fin > t.debut
 GROUP BY j.jour
 ORDER BY j.jour;
--- 31 lignes, 421 trajets en mars, pas de jour à 0 chez nous
+-- 31 lignes (du 2026-03-01 au 2026-03-31), 421 trajets en mars,
+-- de 9 à 19 trajets par jour : aucun jour à 0 chez nous (la CTE les afficherait à 0)
 -- vérif : en additionnant par semaine on retrouve 97, 105, 85, 88 comme en B8
+-- (semaines 10 à 13, entièrement en mars ; revérifié le 22/12)
 
 
 -- B10 a : trajets qui se chevauchent sur un même vélo

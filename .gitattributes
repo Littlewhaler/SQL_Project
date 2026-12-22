@@ -1,0 +1,12 @@
+# Fins de ligne : Git stocke tout en LF et convertit à l'ouverture selon le système.
+* text=auto
+# Exceptions imposées : un script bash avec des CRLF plante sous Mac/Linux ;
+# les scripts Windows restent en CRLF.
+*.sh  text eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+# Fichiers binaires : jamais modifiés par Git
+*.docx binary
+*.pdf  binary
+*.png  binary
+*.zip  binary

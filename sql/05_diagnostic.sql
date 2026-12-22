@@ -11,10 +11,17 @@
 --    - base travail = génération puis 01 et 02 (c'est ce qu'on obtient en rejouant
 --                     ce fichier dans l'ordre).
 --  Les deux diffèrent parce que la partie A a déjà nettoyé une partie des données
---  (23 trajets mis dans trajets_rejetes, 6 doublons d'abonnés fusionnés). Pour D3,
---  le défaut ne se voit QUE sur la base brute : voir l'explication en D3.
+--  (29 trajets mis dans trajets_rejetes, dont les 6 trajets « en cours » jamais
+--  clôturés ; 6 doublons d'abonnés supprimés). Pour D3, le défaut ne se voit QUE sur
+--  la base brute : voir l'explication en D3.
+--
+--  ⚠ Ne pas exécuter ce fichier sur velocite_brut : D5 crée l'index idx_trajets_debut
+--    s'il manque, ce qui modifierait la base brute. Les chiffres « brute » ont été
+--    mesurés par les requêtes de preuve seules (et EXPLAIN, qui ne modifie rien).
 --
 --  Chiffres obtenus avec la graine du groupe 12507072, sur MySQL 8.0.
+--  Auteur : David (21/12). Chiffres « travail » remesurés le 22/12 après la partie A
+--  finalisée (Thomas avec Claude Code).
 -- =====================================================================
 SET NAMES utf8mb4;
 
@@ -49,11 +56,12 @@ WHERE NOT EXISTS (SELECT 1 FROM maintenances m WHERE m.id_velo = v.id_velo);
 SELECT (SELECT COUNT(*)  FROM trajets      WHERE id_velo = 1) AS nb_trajets_reel,
        (SELECT COUNT(*)  FROM maintenances WHERE id_velo = 1) AS nb_maintenances,
        (SELECT SUM(cout) FROM maintenances WHERE id_velo = 1) AS cout_reel;
--- brute et travail : 68 | 2 | 45.68
+-- brute : 68 | 2 | 45.68   travail : 67 | 2 | 45.68 (le trajet « en cours » 2495
+-- du vélo 1 a été archivé par la partie A, journal D-08)
 -- Requête d'origine pour le vélo 1 : nb_trajets = 136 (= 68 x 2),
--- cout_maintenance = 3106.24 (= 45.68 x 68).
--- Au total, la requête d'origine compte 7 401 « trajets » sur la base brute,
--- alors que la table n'en contient que 2 500.
+-- cout_maintenance = 3106.24 (= 45.68 x 68) ; travail : 134 et 3060.56 (= 45.68 x 67).
+-- Au total, la requête d'origine compte 7 401 « trajets » sur la base brute
+-- (7 312 sur la base travail), alors que la table n'en contient que 2 500 (2 471).
 
 -- Défaut 3 (mineur) : SUM d'une colonne vide renvoie NULL et non 0. Il faut
 -- COALESCE pour afficher 0 quand un vélo n'a aucune maintenance.
@@ -77,7 +85,8 @@ FROM velos v
 LEFT JOIN nb_t   ON nb_t.id_velo   = v.id_velo
 LEFT JOIN cout_m ON cout_m.id_velo = v.id_velo
 ORDER BY v.id_velo;
--- brute et travail : 40 lignes ; vélo 1 : 68 trajets, 45.68 ; vélo 25 : coût 0.
+-- brute et travail : 40 lignes ; vélo 1 : 68 trajets (travail : 67), 45.68 ;
+-- vélo 25 : coût 0.
 -- Remarques :
 --   - l'objectif dit « son nombre de trajets » sans préciser « valides » : on compte
 --     tous les trajets, comme la requête d'origine ;
@@ -181,7 +190,7 @@ ORDER BY annee, mois;
 SELECT COUNT(id_abonne)
 FROM trajets
 WHERE debut BETWEEN '2026-04-01' AND '2026-04-30';
--- brute : 390   travail : 388
+-- brute : 390   travail : 387 (le trajet « en cours » 2497 du 13/04 a été archivé)
 
 -- Défaut 1 : COUNT(id_abonne) compte les TRAJETS (une ligne par trajet), pas les
 -- personnes. Un abonné qui a fait 5 trajets est compté 5 fois. Il faut DISTINCT.
@@ -258,13 +267,14 @@ EXPLAIN SELECT * FROM trajets WHERE DATE(debut) = '2026-04-15';
 -- | type | possible_keys | key  | rows | Extra       |
 -- | ALL  | NULL          | NULL | 2500 | Using where |
 -- Base travail, AVEC idx_trajets_debut :
--- | ALL  | NULL          | NULL | 2477 | Using where |
+-- | ALL  | NULL          | NULL | 2471 | Using where |
 --   -> même avec l'index, MySQL lit toute la table : à cause de DATE(),
 --      l'index n'est même pas proposé (possible_keys = NULL).
 
 -- EXPLAIN après (requête corrigée + index)
 EXPLAIN SELECT * FROM trajets WHERE debut >= '2026-04-15' AND debut < '2026-04-16';
 -- Base brute, requête corrigée mais SANS index : ALL, key NULL, rows 2500
+--   (vérifié le 22/12 par EXPLAIN seul sur velocite_brut)
 --   -> réécrire la requête ne suffit pas, il faut aussi l'index.
 -- Avec l'index :
 -- | type  | possible_keys     | key               | rows | Extra                 |
