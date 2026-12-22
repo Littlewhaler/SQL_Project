@@ -99,3 +99,47 @@ est d'abord archivée avec son motif ; ce qu'on ne peut pas trancher est conserv
   D-05) ne sont pas additionnés : le total d'un vélo concerné est un minimum. 18 lignes.
 - **D1.** L'objectif dit « nombre de trajets » sans « valides » : la correction compte tous les trajets, comme la requête
   d'origine, pour ne corriger que ses défauts (jointure interne, multiplication des lignes, NULL au lieu de 0).
+
+### D-13 — C1 : que renvoie `tarif_trajet` pour une entrée invalide ? (C)
+- **Question.** Durée nulle, négative ou inconnue ; formule ou type de vélo inconnus.
+- **Options.** (1) 0 € ; (2) une erreur (`SIGNAL`) ; (3) `NULL`.
+- **Choix : (3) `NULL`**, qui veut dire « montant indéterminable ». Un 0 ferait croire à un trajet gratuit et fausserait
+  les recettes ; une erreur ferait échouer toute une requête (par exemple le calcul des 2 471 montants) pour une seule
+  ligne fausse. Formule et type sont comparés sans tenir compte de la casse, comme le CHECK de `abonnes.formule`.
+  Table de tests : 18 cas, 18 OK (dont 10/11, 30/31, 45/46 min, plafond, électrique en période gratuite).
+
+### D-14 — C3 : comment compter les minutes d'un trajet ? (C)
+- **Question.** `TIMESTAMPDIFF(MINUTE, …)` tronque les secondes : 10 min 30 s compteraient 10 min, soit une tranche.
+- **Options.** (1) Minutes tronquées ; (2) minutes arrondies ; (3) minutes entamées (`CEIL(secondes / 60)`).
+- **Choix : (3)**, cohérent avec la règle des tranches *entamées* (§4.2). Testé : 10 min 30 s en ticket = 11 min = 2,00 €.
+  Nos données n'ont aucune seconde (0 trajet où les deux mesures diffèrent) : les chiffres de B ne changent pas.
+  Un trajet dont la fin n'est pas après le début (rendu dans la même seconde, horloge décalée : « fin avant le
+  début ») est refusé et reste en cours, comme l'exige la contrainte `ck_trajets_duree` de A2.
+
+### D-15 — C2 : contrôler l'expiration de l'abonnement ? (C)
+- **Options.** (1) Refuser l'emprunt hors période d'abonnement ; (2) ne pas contrôler.
+- **Choix : (2).** Avec la reconduction tacite (D-09), un abonné reste couvert tant qu'il n'a pas résilié, et la base
+  ne connaît aucune résiliation. Contrôler la table `abonnements` serait même faux : ses périodes ne sont générées que
+  jusqu'au dernier trajet (31/08/2026 ; dernière période mensuelle finie le 30/09/2026), donc un emprunt daté de `NOW()` serait
+  refusé à tort aux abonnés mensuels. Le sujet ne demande pas ce contrôle dans C2. À revoir si une résiliation était
+  ajoutée au modèle.
+
+### D-16 — C2, C3 : que faire d'un appel incorrect ? (C)
+- **Choix.** Refus avec un message explicite et `ROLLBACK` : rien n'est modifié. Station pleine pour C3 : le trajet
+  reste en cours, l'abonné peut rendre le vélo ailleurs. Les places occupées sont comptées sur tous les vélos présents.
+  Une erreur MySQL imprévue est captée (handler) : annulation et message, au lieu d'interrompre le programme appelant.
+
+### D-17 — C4 : où est le vélo après une maintenance ? (C, confirme D-01)
+- **Options.** (1) Retour dans sa station d'origine ; (2) dans la station la plus vide ; (3) « disponible », sans station.
+- **Choix : (3)**, la règle déjà appliquée au vélo 27 en A1 (D-01) : en changer créerait une incohérence. L'atelier ne
+  se trouve dans aucune station, et la station d'origine peut être pleine entre-temps. Pour qu'il redevienne
+  réellement *utilisable*, la procédure `replacer_velo` le remet dans une station non pleine (contrôles de C3).
+  Précisions : s'il reste une autre intervention ouverte, le vélo reste « en_maintenance » ; un vélo déclaré
+  « hors_service » entre-temps le reste ; ouvrir une intervention sur un vélo en cours de trajet est refusé (on le
+  restitue d'abord). Les triggers ne touchent que les modifications futures ; 01 a mis l'existant en cohérence.
+
+### D-18 — C2, C3 : deux appels simultanés (C, prépare E)
+- **Question.** Deux personnes empruntent le même vélo, ou rendent un vélo dans la dernière place libre, en même temps.
+- **Choix.** `SELECT … FOR UPDATE` dans la transaction : les lignes de l'abonné et du vélo (C2), du trajet et de la
+  station (C3) sont verrouillées jusqu'au `COMMIT` ; le second appel attend, puis voit l'état à jour et est refusé.
+  Les index uniques de A2 (un trajet en cours par abonné et par vélo) restent un filet de sécurité.
