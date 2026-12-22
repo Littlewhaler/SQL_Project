@@ -45,7 +45,9 @@
 ```
 CLAUDE.md            règles (ce fichier)
 ia_log.md            registre d'usage de l'IA (→ tableau du journal)
-journal.md           journal de décisions + déclaration IA + fiche de contribution (→ journal.pdf, 2 pages max)
+journal.md           version condensée rendue : décisions (2 pages max) + déclaration IA + fiche de contribution
+journal.pdf          généré depuis journal.md (pandoc → HTML avec docs/journal.css → PDF via Chromium)
+docs/journal_detaille.md  version complète des décisions D-01 à D-19 (non rendue ; base des fiches individuelles)
 docs/                sujet (.docx et .md), captures (00_verification.png)
 planning/            planning du groupe (.tex + .pdf)
 sql/
