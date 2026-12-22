@@ -5,8 +5,8 @@
 --   B1, B2, B9 : filtre du mois écrit debut >= @mois_debut AND debut < @mois_fin
 --     (une fonction sur la colonne, YEAR(debut) ou MONTH(debut), empêche l'usage de
 --      l'index : c'est le défaut de D5) ;
---   B7 : un seul trajet par abonné, même en cas d'égalité (ROW_NUMBER) ;
 --   B9 : les jours sont générés de @mois_debut à @mois_fin (exclu), pour tout mois ;
+--   + correction par Antoni avec Claude Code (22/12) B7 : un seul trajet par abonné, même en cas d'égalité (ORDER BY  DESC et LIMIT) ;
 --   chiffres remesurés après la partie A finalisée (2 471 trajets, plus aucun en cours).
 
 SET NAMES utf8mb4;
