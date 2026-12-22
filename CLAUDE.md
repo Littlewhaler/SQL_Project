@@ -9,7 +9,8 @@
   du groupe et avec des paramètres tirés de **son propre** numéro étudiant. Chacun doit donc comprendre tout le projet.
 - Répartition : A (qualité des données et schéma), B (requêtes), C (fonction, procédures, trigger),
   D (diagnostic) + E (bonus concurrence) + assemblage du journal. Responsable de chaque partie : voir `journal.md`.
-  Au 20/12, Thomas Santos réalise seul l'ensemble du travail (à refléter honnêtement dans la fiche de contribution).
+  Au 22/12 : Thomas Santos = A, mise en place, intégration et relecture de B et D ; Antoni = B (`03_requetes.sql`) ;
+  David = D (`05_diagnostic.sql`). C et E restent à faire. À refléter honnêtement dans la fiche de contribution.
 - Graine du groupe (plus petit des 4 numéros étudiants) : **12507072**, déjà inscrite dans `sql/velos_generation.sql`
   (seule modification autorisée) et graine par défaut de `scripts/rejouer`. Les chiffres en commentaire de 01 et 02 ont
   été recalculés avec cette graine le 20/12 (MySQL 8.0.46).

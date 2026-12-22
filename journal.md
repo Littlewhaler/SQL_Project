@@ -83,3 +83,19 @@ est d'abord archivée avec son motif ; ce qu'on ne peut pas trancher est conserv
 - **Raison.** Les inscriptions vont de janvier 2025 à février 2026 et les trajets de mars à août 2026 : sans reconduction,
   45,9 % des trajets (1 134) tomberaient hors abonnement, alors que les abonnés continuent à rouler. Avec nos hypothèses :
   0 trajet hors abonnement ; 1 750 périodes migrées par `INSERT ... SELECT` (CTE récursive).
+
+### D-10 — B2 : qui est « abonné de formule mensuel » en mars ? (B)
+- **Question.** La base ne garde que la formule actuelle ; un abonné mensuel l'était-il déjà en mars ?
+- **Choix.** Formule actuelle, sans condition de date : avec nos hypothèses de A3 (aucun changement de formule,
+  reconduction tacite), les 109 abonnés mensuels ont tous une période valide en mars (vérifié dans `abonnements`). 22 lignes.
+
+### D-11 — B7 : deux trajets aussi longs pour un même abonné (B)
+- **Question.** Le sujet veut un seul trajet par abonné ; l'abonné 261 a deux trajets de 28 min (981 et 2159).
+- **Options.** Les garder tous les deux (16 lignes au lieu de 15 : contraire au sujet) ; en choisir un.
+- **Choix.** `ROW_NUMBER()` : le plus long, puis le plus ancien, puis le plus petit identifiant (trajet 981). 15 lignes.
+
+### D-12 — B6 et D1 : moyenne des coûts et « nombre de trajets » (B, D)
+- **B6.** Moyenne des coûts totaux sur les 40 vélos, un vélo sans maintenance comptant 0 ; les 7 coûts inconnus (NULL,
+  D-05) ne sont pas additionnés : le total d'un vélo concerné est un minimum. 18 lignes.
+- **D1.** L'objectif dit « nombre de trajets » sans « valides » : la correction compte tous les trajets, comme la requête
+  d'origine, pour ne corriger que ses défauts (jointure interne, multiplication des lignes, NULL au lieu de 0).
