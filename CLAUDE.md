@@ -10,7 +10,7 @@
 - Répartition : A (qualité des données et schéma), B (requêtes), C (fonction, procédures, trigger),
   D (diagnostic) + E (bonus concurrence) + assemblage du journal. Responsable de chaque partie : voir `journal.md`.
   Au 22/12 : Thomas Santos = A, mise en place, intégration et relecture de B et D ; Antoni = B (`03_requetes.sql`) ;
-  David = D (`05_diagnostic.sql`). Justin = C (`04_programmation.sql`, `04_tests.sql`, D-13 à D-18), écrite le 22/12 avec Claude Code sur le compte Claude partagé avec Thomas. E reste à faire. À refléter honnêtement dans la fiche de contribution.
+  David = D (`05_diagnostic.sql`). Justin = C (`04_programmation.sql`, `04_tests.sql`, D-13 à D-18), écrite le 22/12 avec Claude Code sur le compte Claude partagé avec Thomas. E (`06_bonus.sql`, 22/12) : Thomas avec Claude Code, 7 expériences réelles à deux sessions ; hors rejeu, se remet en état. À refléter honnêtement dans la fiche de contribution.
 - Graine du groupe (plus petit des 4 numéros étudiants) : **12507072**, déjà inscrite dans `sql/velos_generation.sql`
   (seule modification autorisée) et graine par défaut de `scripts/rejouer`. Les chiffres en commentaire de 01 et 02 ont
   été recalculés avec cette graine le 20/12 (MySQL 8.0.46).
