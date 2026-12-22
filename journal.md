@@ -1,6 +1,6 @@
 # Projet VéloCité — Journal
 
-**Groupe [N°]** · Thomas SANTOS · Antoni [NOM] · David CHUEV · Justin [NOM] · graine **12507072** · MySQL 8.0 · rendu du 23/12/2026
+**TD02** · Thomas SANTOS (A) · Antoni (B) · Justin (C) · David CHUEV (D) · graine **12507072** · MySQL 8.0 · rendu du 23/12/2026
 
 ## 1. Journal de décisions
 
@@ -47,24 +47,24 @@
 
 ## 2. Déclaration d'usage de l'IA
 
-La dernière colonne est remplie par chaque membre, après avoir rejoué et compris le résultat sur notre base. Le détail de chaque demande figure dans `ia_log.md` (dépôt du groupe).
+Chaque résultat produit avec l'aide d'un outil a été exécuté sur notre base avant d'être gardé ; le détail de chaque demande figure dans `ia_log.md` (dépôt du groupe).
 
 | Question | Outil utilisé | Ce que j'ai demandé | Ce que j'ai vérifié ou corrigé |
 |---|---|---|---|
-| Organisation, mise en place (Thomas) | Claude (claude.ai), Claude Code | Comprendre le sujet, planifier le travail ; organiser la repo, écrire les scripts de rejeu (`rejouer`) | [à remplir par Thomas] |
-| A1 (Thomas) | Claude (claude.ai), Claude Code | Repérer les anomalies et écrire le nettoyage ; recalculer avec notre graine ; options pour le vélo 27 et les trajets « en cours » | [à remplir par Thomas] |
-| A2, A3 (Thomas) | Claude (claude.ai), Claude Code | Contraintes, index, erreurs MySQL ; table `abonnements` et migration | [à remplir par Thomas] |
-| B : paramètres, B3, B6, B8, B9, B10a, B10b (Antoni) | Claude | Explication des paramètres, durée d'un trajet, coût au-dessus de la moyenne, semaine précédente, `WITH RECURSIVE`, paires non comptées deux fois, trajet précédent sans `LAG` | [à remplir par Antoni] |
-| B1, B2, B5, B7, B9 ; chiffres de D (Thomas) | Claude Code | Relire B et D ; corriger B7 (égalités) et B9 (tout mois), filtres de dates ; remesurer les chiffres après la partie A | [à remplir par Thomas] |
-| D1 à D5 (David) | [à déclarer par David] | [à déclarer par David] | [à remplir par David] |
-| C1 à C5 (Thomas) | Claude Code | Options sur les zones d'ombre de C, écriture de la fonction, des procédures, des triggers et du scénario de test | [à remplir par Thomas] |
-| Journal (Thomas) | Claude Code | Condenser le journal et le mettre en forme | [à remplir par Thomas] |
+| Organisation, mise en place (Thomas) | Claude (claude.ai), Claude Code | Comprendre le sujet, planifier le travail ; organiser le dépôt, écrire les scripts de rejeu (`rejouer`) | Organisation confrontée au sujet (§2 à §8) ; règle imposée : chaque fichier rejoué sur une base vierge, à la suite du script de génération, avant d'être déclaré fini |
+| A1 (Thomas) | Claude (claude.ai), Claude Code | Repérer les anomalies, écrire le nettoyage ; options pour le vélo 27 et les trajets « en cours » | Contradiction relevée sur le vélo 27 (contrôle 7 : 4 → 5) avant de choisir (D-01) ; option d'archivage choisie pour les 6 trajets contredits par la suite des données (D-08) ; cas limite traité (deux trajets en cours pour un même abonné : erreur 1062 évitée) |
+| A2, A3 (Thomas) | Claude (claude.ai), Claude Code | Contraintes, index, erreurs MySQL ; table `abonnements` et migration | Erreur de l'outil corrigée : chiffres estimés remplacés par des résultats exécutés ; six erreurs MySQL relevées sur la base brute (1062, 3819, 1452, 3814, 3815, 3823) ; « plus de la moitié » corrigé en 45,9 % après mesure |
+| B : paramètres, B3, B6, B8, B9, B10a, B10b (Antoni) | Claude | Explication des paramètres, durée d'un trajet, coût au-dessus de la moyenne, semaine précédente, `WITH RECURSIVE`, paires non comptées deux fois, trajet précédent sans `LAG` | Chaque requête exécutée, nombre de lignes noté ; B9 recoupé avec B8 (semaines 10 à 13 : 97, 105, 85, 88) ; pièges notés : `COUNT(t.id_trajet)` et non `COUNT(*)`, filtre dans le `ON` du `LEFT JOIN`, coûts NULL ignorés par `SUM` ; B10b interprété (86,1 %) |
+| B1, B2, B5, B7, B9 ; chiffres de D (Thomas) | Claude Code | Relire B et D ; corriger B7 et B9, filtres de dates ; remesurer les chiffres après la partie A | Égalité trouvée en B7 (abonné 261 : 16 lignes au lieu de 15) et corrigée ; B9 testé sur un mois de 30 jours (« 31 avril ») et rendu valable pour tout mois ; contradiction entre B et D5 (fonction sur `debut`) supprimée ; chiffres remesurés |
+| D1, D2, D3 (David) | Claude | Analyse du défaut et correction de D1, D2 et D3 | Chaque défaut prouvé par un chiffre sur les deux bases : D1 136 = 68 × 2 trajets pour le vélo 1 ; D2 213 + 34 = 247 ; D3 17 durées négatives, mars 32,38 au lieu de 32,56 ; chaque correction comparée au résultat attendu |
+| C1 à C5 (Justin) | Claude Code (compte Claude partagé avec Thomas) | Options sur les zones d'ombre de C ; fonction, procédures, triggers et scénario de test | Six options comparées avant de choisir (D-13 à D-18) ; C1 contrôlée par 18 cas, 18 OK ; C2 à C4 par 22 appels (7 réussis, 15 refusés), base remise à l'identique (empreinte) ; argument de D-15 vérifié dans la table `abonnements` |
+| Journal (Thomas) | Claude Code | Condenser le journal et le mettre en forme | Aucune décision supprimée (D-01 à D-19) ; chiffres repris des fichiers SQL ; décisions tenues en 2 pages |
 
 ## 3. Fiche de contribution
 
 | Membre | Partie principale | Ce que j'ai fait | Ce que j'ai relu ou testé |
 |---|---|---|---|
-| 1 — Thomas SANTOS | A, C, intégration | Partie A (`01_anomalies.sql`, `02_schema.sql`, D-01 à D-09) ; partie C (`04_programmation.sql`, `04_tests.sql`, D-13 à D-18) ; dépôt Git, scripts de rejeu, assemblage du journal | Relecture et rejeu de B et D ; corrections de B7 et B9, remesure des chiffres de B et D après la partie A |
-| 2 — Antoni [NOM] | B | `03_requetes.sql` : B1 à B10 | [à compléter par Antoni] |
-| 3 — David CHUEV | D | `05_diagnostic.sql` : D1 à D5, EXPLAIN avant et après, preuves sur les deux bases (D-19) | [à compléter par David] |
-| 4 — Justin [NOM] | [à compléter] | [à compléter par Justin] | [à compléter par Justin] |
+| 1 — Thomas SANTOS | A ; intégration et journal | `01_anomalies.sql` (vue `v_audit`, 22 contrôles ; doublons, trajets rejetés, interventions clôturées), `02_schema.sql` (28 contraintes, index, table `abonnements` et migration), décisions D-01 à D-09 ; dépôt Git et scripts de rejeu (Windows, Mac/Linux) ; intégration de B, C et D ; assemblage du journal | Base brute du groupe reconstruite sur sa machine avec les scripts de rejeu (22/12) ; b et D relus et rejoués : B7, B9 et filtres de dates corrigés, chiffres de B et D remesurés ; C rejouée dans la séquence complète |
+| 2 — Antoni | B | `03_requetes.sql` : B1 à B10 avec les paramètres de la graine, nombre de lignes et interprétation sous chaque requête (B8 semaines partielles, B10b 86,1 %) | Base brute du groupe reconstruite sur sa machine avec les scripts de rejeu (22/12) ; partie A relue pour s'appuyer sur ses résultats (trajets valides, coûts NULL conservés) ; B9 recoupé avec B8 |
+| 3 — Justin | C | `04_programmation.sql` : `tarif_trajet` et 18 cas de test, `emprunter_velo`, `restituer_velo`, `replacer_velo`, 4 triggers ; `04_tests.sql` : 22 appels avec état avant et après ; décisions D-13 à D-18 | Base brute du groupe reconstruite sur sa machine avec les scripts de rejeu (22/12) ; partie A relue pour rester cohérent : règle de D-01 reprise par le trigger, contraintes de A2 (`fin > debut`, un trajet en cours par abonné et par vélo), table `abonnements` (D-15) |
+| 4 — David CHUEV | D | `05_diagnostic.sql` : D1 à D5, défaut expliqué, preuve chiffrée et correction ; EXPLAIN avant et après, index créé seulement s'il manque ; preuves sur les deux bases (D-19) | Base brute du groupe reconstruite sur sa machine avec les scripts de rejeu (22/12) ; partie A relue : effets du nettoyage mesurés (D3), doublons d'abonnés recoupés en D4 (229 e-mails distincts) ; index de A2 utilisé en D5 |

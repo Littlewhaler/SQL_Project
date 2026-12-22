@@ -9,9 +9,10 @@ table { border-collapse: collapse; width: 100%; margin-bottom: 2px; }
 th { background:#e3ebf4; text-align:left; font-size:7.4pt; }
 th, td { border: 0.5px solid #9aa9b8; padding: 1.5px 3px; vertical-align: top; }
 tr { page-break-inside: avoid; }
-td:first-child { white-space: nowrap; }
+h3 + table td:first-child { white-space: nowrap; }
+p + table td:nth-child(1) { width: 17%; } h2 + table td:nth-child(1) { width: 12%; }
 h3 + table td:last-child { width: 40%; }
-p + table td:nth-child(2) { width: 13%; } p + table td:nth-child(3) { width: 40%; } p + table td:nth-child(4) { width: 22%; }
+p + table td:nth-child(2) { width: 13%; } p + table td:nth-child(3) { width: 30%; } p + table td:nth-child(4) { width: 40%; }
 h2 + table td:nth-child(2) { width: 12%; } h2 + table td:nth-child(3) { width: 40%; } h2 + table td:nth-child(4) { width: 28%; }
 code { font-family: "DejaVu Sans Mono", monospace; font-size: 6.9pt; background:#f2f2f2; }
 h2[id^="d\00e9 claration"] { page-break-before: always; }

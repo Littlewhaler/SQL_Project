@@ -149,30 +149,44 @@ ALTER TABLE maintenances
 --  - Un index composite (a, b) sert pour un filtre sur a, ou sur a puis b
 --    (préfixe gauche), mais pas pour un filtre sur b seul.
 --
---  ⚠ Avec 2 500 lignes, l'optimiseur préfère parfois lire toute la table : un index
---    se justifie ici par la forme de la requête et par la croissance de la table.
---    À CONFIRMER avec EXPLAIN quand 03_requetes.sql sera écrit (et compléter les
---    numéros de requêtes si la partie B évolue).
+--  - Avec 2 471 trajets, l'optimiseur préfère parfois lire toute la table : chaque
+--    justification ci-dessous a été CONFIRMÉE par EXPLAIN sur les requêtes de
+--    03_requetes.sql et 05_diagnostic.sql (velocite_travail, 22/12/2026).
+--    key_len = 4 (taille d'un INT) : seule la 1re colonne de l'index sert à la
+--    recherche ; « Using index condition » : la 2e colonne filtre dans l'index.
 -- =====================================================================
 
--- B1, B2, B8, B9 (et D5) filtrent les trajets sur une plage de dates
--- (debut >= @mois_debut AND debut < @mois_fin) : un index sur debut permet de lire
--- uniquement le mois concerné (accès « range ») au lieu des 2 500 lignes.
+-- B9 et D5 cherchent des trajets par date.
+-- EXPLAIN B9 : « Range checked for each record (index map: 0x8) » : pour chaque jour
+-- généré par la CTE, MySQL lit dans cet index la plage [jour ; jour + 1[ au lieu de
+-- parcourir les 2 471 trajets. EXPLAIN D5 (corrigée) : type range, key
+-- idx_trajets_debut, 15 lignes lues au lieu de 2 471.
+-- Non utilisé par B8 : WEEK(debut) est une fonction appliquée à la colonne, ce qui
+-- empêche l'usage de l'index (même défaut que D5) ; B8 regroupe de toute façon tous
+-- les trajets, donc une lecture complète est normale.
 CREATE INDEX idx_trajets_debut ON trajets (debut);
 
--- B1 compte les départs PAR STATION sur un mois : (station, debut) trouve directement
--- les trajets d'une station dans la plage de dates. Sert aussi à la clé étrangère
--- vers la station de départ.
+-- B1 compte les départs de chaque station sur le mois.
+-- EXPLAIN B1 : type ref, key idx_trajets_depart_debut, key_len 4 : pour chaque station,
+-- MySQL lit seulement ses trajets (environ 205) au lieu de toute la table, puis
+-- filtre le mois. Sert aussi à la clé étrangère vers la station de départ.
 CREATE INDEX idx_trajets_depart_debut ON trajets (id_station_depart, debut);
 
--- B2 (« aucun trajet valide de cet abonné dans le mois » : NOT EXISTS sur
--- id_abonne = ? AND debut dans le mois), B4 et B7 (regroupement par abonné).
--- Sert aussi à la clé étrangère vers abonnes.
+-- B2 (abonnés mensuels sans trajet valide dans le mois) et B7 (trajet le plus long
+-- des abonnés de la station @p_station).
+-- EXPLAIN B2 : type ref, key idx_trajets_abonne_debut, « Not exists » : MySQL change
+-- le NOT IN en anti-jointure et cherche les trajets de chaque abonné (environ 8).
+-- EXPLAIN B7 : type ref, même index, pour les 15 abonnés de la station.
+-- Non utilisé par B4 : B4 additionne les trajets de TOUS les abonnés, une lecture
+-- complète de la table est alors le plus rapide. Sert aussi à la clé étrangère vers
+-- abonnes.
 CREATE INDEX idx_trajets_abonne_debut ON trajets (id_abonne, debut);
 
--- B10 travaille vélo par vélo dans l'ordre chronologique (trajet précédent du même
--- vélo, chevauchements) : (id_velo, debut) donne les trajets déjà triés par vélo.
--- Sert aussi à la clé étrangère vers velos, et à B6 (trajets par vélo).
+-- B6 (trajets valides de chaque vélo), B10a (trajets qui se chevauchent sur un même
+-- vélo) et B10b (trajet précédent du même vélo).
+-- EXPLAIN B6 : type ref sur cet index ; EXPLAIN B10a et B10b : type ref, « Using
+-- index condition » : MySQL trouve les trajets du même vélo (environ 61) et compare
+-- les dates de début directement dans l'index. Sert aussi à la clé étrangère vers velos.
 CREATE INDEX idx_trajets_velo_debut ON trajets (id_velo, debut);
 
 -- Index volontairement NON créés :

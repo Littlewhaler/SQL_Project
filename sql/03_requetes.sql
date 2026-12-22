@@ -74,8 +74,9 @@ JOIN abonnes a ON a.id_abonne = t.id_abonne
 WHERE t.fin IS NOT NULL AND t.fin > t.debut
 GROUP BY a.id_abonne, a.nom, a.prenom
 HAVING COUNT(*) >= @p_seuil
-ORDER BY nb_trajets DESC;
+ORDER BY nb_trajets DESC, a.id_abonne;
 -- 91 lignes, le max c'est 16 trajets (abonnés 245 et 290)
+-- en cas d'égalité, tri par numéro d'abonné pour un ordre toujours identique
 
 
 -- B5 : vélos présents et taux de remplissage par station
@@ -180,6 +181,8 @@ GROUP BY j.jour
 ORDER BY j.jour;
 -- 31 lignes (du 2026-03-01 au 2026-03-31), 421 trajets en mars,
 -- de 9 à 19 trajets par jour : aucun jour à 0 chez nous (la CTE les afficherait à 0)
+-- vérif : en additionnant par semaine on retrouve 97, 105, 85, 88 comme en B8
+-- (semaines 10 à 13, entièrement en mars ; revérifié le 22/12)
 
 
 -- B10 a : trajets qui se chevauchent sur un même vélo
