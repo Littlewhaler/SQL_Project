@@ -115,8 +115,8 @@ ORDER BY cout_total DESC;
 -- trajets dont la durée = la durée max de l'abonné. Sur notre base, elle renvoie
 -- 16 lignes pour 15 abonnés : l'abonné 261 a deux trajets de 28 min (981 et 2159)
 -- et apparaît deux fois, alors que le sujet demande UN SEUL trajet par abonné.
--- Correction : au lieu de comparer la durée au maximum, on choisit directement l'id du 
--- trajet avec ORDER BY … LIMIT 1. En cas d'égalité, on garde le plus petit id_trajet.
+-- Correction : je choisis directement le trajet avec ORDER BY durée DESC, id_trajet 
+-- LIMIT 1. En cas d'égalité, on garde le plus petit id.
 -- Les abonnés sans trajet valide n'apparaîtraient pas : aucun ici (15 abonnés ont la
 -- station 1 comme référence, et tous ont au moins un trajet valide).
 SELECT a.id_abonne, a.nom, a.prenom, t.id_trajet,
