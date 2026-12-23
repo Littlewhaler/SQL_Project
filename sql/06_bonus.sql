@@ -50,7 +50,10 @@ DROP PROCEDURE IF EXISTS emprunter_velo_verrou_demo;
 DELIMITER $$
 
 -- Copie 1, « sans verrou » : texte identique à emprunter_velo (04_programmation.sql),
--- sauf les deux FOR UPDATE retirés et le SLEEP(10) ajouté (lignes RETIRÉ / AJOUT).
+-- sauf les deux FOR UPDATE et le handler d'erreur retirés, et le SLEEP(10) ajouté
+-- (lignes RETIRÉ / AJOUT). Sans handler, une erreur MySQL s'affiche telle quelle : on
+-- voit ainsi laquelle se produit (avec le handler, B recevrait seulement « Refusé :
+-- erreur MySQL imprévue, rien n'est modifié »).
 -- Ses vérifications sont des SELECT COUNT(*) INTO : des lectures ordinaires qui, en
 -- REPEATABLE READ, lisent une « photo » des données et ne posent AUCUN verrou.
 CREATE PROCEDURE emprunter_velo_sans_verrou(IN p_id_abonne INT, IN p_id_velo INT, OUT p_message VARCHAR(100))
@@ -61,6 +64,8 @@ BEGIN
     DECLARE v_etat VARCHAR(20);
     DECLARE v_station INT;
     DECLARE v_attente INT;                                   -- AJOUT
+
+    -- RETIRÉ : le handler d'erreur de C2, pour voir l'erreur MySQL brute (1062, 1213)
 
     START TRANSACTION;
 
@@ -78,15 +83,15 @@ BEGIN
     SELECT SLEEP(10) INTO v_attente;
 
     IF v_nb_abonnes = 0 THEN
-        SET p_message = CONCAT('Refusé : abonné ', p_id_abonne, ' inexistant');
+        SET p_message = CONCAT('Refusé : abonné ', IFNULL(p_id_abonne, 'NULL'), ' inexistant');
     ELSEIF v_nb_en_cours > 0 THEN
-        SET p_message = CONCAT('Refusé : abonné ', p_id_abonne, ' a déjà un trajet en cours');
+        SET p_message = CONCAT('Refusé : abonné ', IFNULL(p_id_abonne, 'NULL'), ' a déjà un trajet en cours');
     ELSEIF v_nb_velos = 0 THEN
-        SET p_message = CONCAT('Refusé : vélo ', p_id_velo, ' inexistant');
+        SET p_message = CONCAT('Refusé : vélo ', IFNULL(p_id_velo, 'NULL'), ' inexistant');
     ELSEIF v_etat <> 'disponible' THEN
-        SET p_message = CONCAT('Refusé : vélo ', p_id_velo, ' non disponible (', v_etat, ')');
+        SET p_message = CONCAT('Refusé : vélo ', IFNULL(p_id_velo, 'NULL'), ' non disponible (', v_etat, ')');
     ELSEIF v_station IS NULL THEN
-        SET p_message = CONCAT('Refusé : vélo ', p_id_velo, ' dans aucune station');
+        SET p_message = CONCAT('Refusé : vélo ', IFNULL(p_id_velo, 'NULL'), ' dans aucune station');
     ELSE
         -- tout est bon : on crée le trajet puis le vélo quitte sa station
         INSERT INTO trajets (id_abonne, id_velo, id_station_depart, debut)
@@ -113,6 +118,14 @@ BEGIN
     DECLARE v_station INT;
     DECLARE v_attente INT;                                   -- AJOUT
 
+    -- erreur MySQL imprévue (par exemple une contrainte de A2) : on annule tout et on renvoie un
+    -- message au lieu de s'arrêter en laissant la transaction ouverte
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        SET p_message = 'Refusé : erreur MySQL imprévue, rien n''est modifié';
+    END;
+
     START TRANSACTION;
 
     SELECT COUNT(*) INTO v_nb_abonnes FROM abonnes WHERE id_abonne = p_id_abonne FOR UPDATE;
@@ -130,15 +143,15 @@ BEGIN
     SELECT SLEEP(10) INTO v_attente;
 
     IF v_nb_abonnes = 0 THEN
-        SET p_message = CONCAT('Refusé : abonné ', p_id_abonne, ' inexistant');
+        SET p_message = CONCAT('Refusé : abonné ', IFNULL(p_id_abonne, 'NULL'), ' inexistant');
     ELSEIF v_nb_en_cours > 0 THEN
-        SET p_message = CONCAT('Refusé : abonné ', p_id_abonne, ' a déjà un trajet en cours');
+        SET p_message = CONCAT('Refusé : abonné ', IFNULL(p_id_abonne, 'NULL'), ' a déjà un trajet en cours');
     ELSEIF v_nb_velos = 0 THEN
-        SET p_message = CONCAT('Refusé : vélo ', p_id_velo, ' inexistant');
+        SET p_message = CONCAT('Refusé : vélo ', IFNULL(p_id_velo, 'NULL'), ' inexistant');
     ELSEIF v_etat <> 'disponible' THEN
-        SET p_message = CONCAT('Refusé : vélo ', p_id_velo, ' non disponible (', v_etat, ')');
+        SET p_message = CONCAT('Refusé : vélo ', IFNULL(p_id_velo, 'NULL'), ' non disponible (', v_etat, ')');
     ELSEIF v_station IS NULL THEN
-        SET p_message = CONCAT('Refusé : vélo ', p_id_velo, ' dans aucune station');
+        SET p_message = CONCAT('Refusé : vélo ', IFNULL(p_id_velo, 'NULL'), ' dans aucune station');
     ELSE
         -- tout est bon : on crée le trajet puis le vélo quitte sa station
         INSERT INTO trajets (id_abonne, id_velo, id_station_depart, debut)
@@ -165,6 +178,8 @@ BEGIN
     DECLARE v_station INT;
     DECLARE v_attente INT;                                   -- AJOUT
 
+    -- RETIRÉ : le handler d'erreur de C2, pour voir l'erreur MySQL brute (1062, 1213)
+
     START TRANSACTION;
 
     SELECT COUNT(*) INTO v_nb_abonnes FROM abonnes WHERE id_abonne = p_id_abonne;   -- RETIRÉ : FOR UPDATE
@@ -186,15 +201,15 @@ BEGIN
     SELECT SLEEP(10) INTO v_attente;
 
     IF v_nb_abonnes = 0 THEN
-        SET p_message = CONCAT('Refusé : abonné ', p_id_abonne, ' inexistant');
+        SET p_message = CONCAT('Refusé : abonné ', IFNULL(p_id_abonne, 'NULL'), ' inexistant');
     ELSEIF v_nb_en_cours > 0 THEN
-        SET p_message = CONCAT('Refusé : abonné ', p_id_abonne, ' a déjà un trajet en cours');
+        SET p_message = CONCAT('Refusé : abonné ', IFNULL(p_id_abonne, 'NULL'), ' a déjà un trajet en cours');
     ELSEIF v_nb_velos = 0 THEN
-        SET p_message = CONCAT('Refusé : vélo ', p_id_velo, ' inexistant');
+        SET p_message = CONCAT('Refusé : vélo ', IFNULL(p_id_velo, 'NULL'), ' inexistant');
     ELSEIF v_etat <> 'disponible' THEN
-        SET p_message = CONCAT('Refusé : vélo ', p_id_velo, ' non disponible (', v_etat, ')');
+        SET p_message = CONCAT('Refusé : vélo ', IFNULL(p_id_velo, 'NULL'), ' non disponible (', v_etat, ')');
     ELSEIF v_station IS NULL THEN
-        SET p_message = CONCAT('Refusé : vélo ', p_id_velo, ' dans aucune station');
+        SET p_message = CONCAT('Refusé : vélo ', IFNULL(p_id_velo, 'NULL'), ' dans aucune station');
     ELSE
         -- tout est bon : on crée le trajet puis le vélo quitte sa station
         INSERT INTO trajets (id_abonne, id_velo, id_station_depart, debut)
@@ -228,9 +243,9 @@ DELIMITER ;
 -- à l'appel de CALL et après son retour.
 --
 -- E1. Copie 1 (« sans verrou »), index unique uq_trajets_un_en_cours_par_velo présent
---   A  16:03:51  CALL emprunter_velo_sans_verrou(1, 1, @m)
---   B  16:03:53  CALL emprunter_velo_sans_verrou(200, 1, @m)
---   A  16:04:01  OK : trajet 2495 commencé à la station 5
+--   A  21:19:19  CALL emprunter_velo_sans_verrou(1, 1, @m)
+--   B  21:19:21  CALL emprunter_velo_sans_verrou(200, 1, @m)
+--   A  21:19:29  OK : trajet 2495 commencé à la station 5
 --   B  (fin de son SLEEP)  ERROR 1062 (23000): Duplicate entry '1' for key
 --                'trajets.uq_trajets_un_en_cours_par_velo'
 --   Pendant le SLEEP, performance_schema.data_locks ne montre AUCUN verrou sur
@@ -242,10 +257,10 @@ DELIMITER ;
 --
 -- E2. Copie 1 sans l'index unique : le problème apparaît
 --   Avant : DROP INDEX uq_trajets_un_en_cours_par_velo ON trajets;
---   A  16:04:03  CALL emprunter_velo_sans_verrou(1, 1, @m)
---   B  16:04:05  CALL emprunter_velo_sans_verrou(200, 1, @m)
---   A  16:04:13  OK : trajet 2495 commencé à la station 5
---   B  16:04:15  OK : trajet 2496 commencé à la station 5
+--   A  21:19:31  CALL emprunter_velo_sans_verrou(1, 1, @m)
+--   B  21:19:33  CALL emprunter_velo_sans_verrou(200, 1, @m)
+--   A  21:19:41  OK : trajet 2495 commencé à la station 5
+--   B  21:19:43  OK : trajet 2496 commencé à la station 5
 --   Résultat en base : deux trajets en cours sur le MÊME vélo 1 (2495, abonné 1
 --   et 2496, abonné 200), tous deux partis de la station 5. Un vélo physique ne
 --   peut pas faire deux trajets : la base est incohérente.
@@ -254,46 +269,46 @@ DELIMITER ;
 --       ON trajets ((IF(fin IS NULL, id_velo, NULL)));      -- comme dans 02
 --
 -- E3. Copie 2 = notre emprunter_velo (SELECT ... FOR UPDATE)
---   A  16:04:15  CALL emprunter_velo_verrou_demo(1, 1, @m)
---   B  16:04:17  CALL emprunter_velo_verrou_demo(200, 1, @m)
---   A  16:04:25  OK : trajet 2495 commencé à la station 5
---   B  16:04:35  Refusé : vélo 1 dans aucune station
+--   A  21:19:43  CALL emprunter_velo_verrou_demo(1, 1, @m)
+--   B  21:19:45  CALL emprunter_velo_verrou_demo(200, 1, @m)
+--   A  21:19:53  OK : trajet 2495 commencé à la station 5
+--   B  21:20:03  Refusé : vélo 1 dans aucune station
 --   Verrous relevés pendant le SLEEP de A (data_locks) :
 --     A : abonnes ligne 1 X GRANTED ; velos ligne 1 X GRANTED
 --     B : abonnes ligne 200 X GRANTED ; velos ligne 1 X WAITING
 --   Ce qui se passe pour la seconde session : A a verrouillé la ligne du vélo 1
 --   en exclusif (FOR UPDATE) avant son SLEEP. Le SELECT ... FOR UPDATE de B
---   demande le même verrou : B est mis en ATTENTE (de 16:04:17 au COMMIT de A,
---   16:04:25) sans rien lire. Le verrou libéré, B le reçoit et lit la ligne. Une
+--   demande le même verrou : B est mis en ATTENTE (de 21:19:45 au COMMIT de A,
+--   21:19:53) sans rien lire. Le verrou libéré, B le reçoit et lit la ligne. Une
 --   lecture verrouillante lit la DERNIÈRE version validée (pas la photo de début
 --   de transaction) : B voit id_station = NULL. Il fait ensuite son propre SLEEP
---   (placé après les lectures), puis refuse proprement à 16:04:35, sans erreur.
+--   (placé après les lectures), puis refuse proprement à 21:20:03, sans erreur.
 --   Les deux emprunts se sont exécutés l'un APRÈS l'autre : un seul trajet.
 --   (B attend au plus innodb_lock_wait_timeout = 50 s.)
 --
 -- E4, E5. E2 refaite à d'autres niveaux d'isolation (index unique retiré, puis
 -- recréé ; « SET SESSION TRANSACTION ISOLATION LEVEL ... » dans A et dans B)
---   READ COMMITTED  A 16:04:35 -> 16:04:45 OK trajet 2495
---                   B 16:04:37 -> 16:04:47 OK trajet 2496     => double emprunt
---   SERIALIZABLE    A 16:04:47 -> 16:04:59 OK trajet 2495
---                   B 16:04:49 -> ERROR 1213 (40001): Deadlock found when trying
+--   READ COMMITTED  A 21:20:03 -> 21:20:13 OK trajet 2495
+--                   B 21:20:05 -> 21:20:15 OK trajet 2496     => double emprunt
+--   SERIALIZABLE    A 21:20:15 -> 21:20:27 OK trajet 2495
+--                   B 21:20:17 -> ERROR 1213 (40001): Deadlock found when trying
 --                   to get lock; try restarting transaction
 --
 -- E6. E3 refaite en READ COMMITTED
---   A 16:04:59 -> 16:05:09 OK trajet 2495
---   B 16:05:01 -> 16:05:19 Refusé : vélo 1 dans aucune station   (même déroulé)
+--   A 21:20:27 -> 21:20:37 OK trajet 2495
+--   B 21:20:29 -> 21:20:47 Refusé : vélo 1 dans aucune station   (même déroulé)
 --
 -- E7. Remarque : copie 3, la vérification « le vélo existe » écrite IF EXISTS
---   A  16:05:19  CALL emprunter_velo_if_exists(1, 1, @m)
---   B  16:05:21  CALL emprunter_velo_if_exists(200, 1, @m)
---   A  16:05:31  OK : trajet 2495 commencé à la station 5
+--   A  21:20:48  CALL emprunter_velo_if_exists(1, 1, @m)
+--   B  21:20:50  CALL emprunter_velo_if_exists(200, 1, @m)
+--   A  21:21:00  OK : trajet 2495 commencé à la station 5
 --   B  ERROR 1213 (40001): Deadlock found when trying to get lock
 --   Verrous relevés pendant le SLEEP : velos ligne 1, S (partagé), GRANTED, une
 --   fois pour A et une fois pour B. Dans une procédure, la sous-requête d'une
 --   condition IF pose un verrou PARTAGÉ sur les lignes lues, sans FOR UPDATE
 --   écrit. À la fin du SLEEP, chacun veut le verrou EXCLUSIF pour écrire et
 --   attend que l'autre lâche son S : interblocage, MySQL annule B. A ne finit
---   qu'à 16:05:31, deux secondes après son SLEEP, car il attendait B.
+--   qu'à 21:21:00, deux secondes après son SLEEP, car il attendait B.
 --   Conséquence pour C2 : nos vérifications sont des SELECT COUNT(*) INTO, qui
 --   ne posent pas de verrou caché ; les seuls verrous sont ceux qu'on écrit
 --   (FOR UPDATE), à l'endroit voulu.

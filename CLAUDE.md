@@ -10,7 +10,7 @@
 - Répartition : A (qualité des données et schéma), B (requêtes), C (fonction, procédures, trigger),
   D (diagnostic) + E (bonus concurrence) + assemblage du journal. Responsable de chaque partie : voir `journal.md`.
   Au 22/12 : Thomas Santos = A, mise en place, intégration et relecture de B et D ; Antoni = B (`03_requetes.sql`) ;
-  David = D (`05_diagnostic.sql`). Iustin = C (`04_programmation.sql`, `04_tests.sql`, D-13 à D-18), réécrite le 22/12 avec Claude Code au niveau du cours (EPI) ; remplace la première version écrite sur le compte partagé avec Thomas ; intégration Thomas (22/12) : FOR UPDATE sur l'abonné (C2) et le trajet (C3), replacer_velo et réouverture repris, 26 appels. E (`06_bonus.sql`, 22/12) : Thomas avec Claude Code, 7 expériences réelles à deux sessions ; hors rejeu, se remet en état. À refléter honnêtement dans la fiche de contribution.
+  David = D (`05_diagnostic.sql`). Iustin = C (`04_programmation.sql`, `04_tests.sql`, D-13 à D-18), réécrite le 22/12 avec Claude Code au niveau du cours (EPI) ; remplace la première version écrite sur le compte partagé avec Thomas ; intégration Thomas (22/12) : FOR UPDATE sur l'abonné (C2) et le trajet (C3), replacer_velo et réouverture repris ; après relecture : FOR UPDATE sur le comptage des vélos d'une station, IFNULL dans les messages, handler, trigger de suppression, 31 appels. E (`06_bonus.sql`, 22/12) : Thomas avec Claude Code, 7 expériences réelles à deux sessions ; hors rejeu, se remet en état. À refléter honnêtement dans la fiche de contribution.
 - Graine du groupe (plus petit des 4 numéros étudiants) : **12507072**, déjà inscrite dans `sql/velos_generation.sql`
   (seule modification autorisée) et graine par défaut de `scripts/rejouer`. Les chiffres en commentaire de 01 et 02 ont
   été recalculés avec cette graine le 20/12 (MySQL 8.0.46).
@@ -91,7 +91,7 @@ Livrable final : `Groupe_N_NOM1_NOM2_NOM3_NOM4.zip`, déposé par **chacun des 4
   Fin de fiche : une ligne déclarant l'usage de l'IA question par question.
 
 ## État de la partie A (écrite avec Claude sur claude.ai, testée sur MySQL 8.0)
-- `01_anomalies.sql` : vue `v_audit` (22 contrôles, à lancer avant et après) ; traitements :
+- `01_anomalies.sql` : vue `v_audit` (24 contrôles, à lancer avant et après) ; traitements :
   doublons d'abonnés (email à la casse près) → `abonnes_doublons` ; trajets à durée négative ou d'abonné inexistant
   → `trajets_rejetes` ; trajets « en cours » contredits par un trajet ultérieur du même vélo ou abonné (les 6 ici)
   → archivés aussi (décision D-08) ; interventions sans date de fin suivies de trajets → clôture estimée (trace dans
