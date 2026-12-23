@@ -1,6 +1,6 @@
 -- =====================================================================
 --  01_anomalies.sql — Partie A1 : audit et traitement des données
---  Projet VéloCité — Groupe N° __
+--  Projet VéloCité — Groupe N° 2
 --
 --  Ordre d'exécution : velos_generation.sql  ->  01_anomalies.sql  ->  02_schema.sql ...
 --  Rejouable : les tables d'archive sont supprimées puis recréées.
@@ -31,6 +31,8 @@ SET SQL_SAFE_UPDATES = 0;   -- Workbench refuse sinon les UPDATE/DELETE sans cl�
 --    valeurs hors domaine...) : ils valent 0 avec notre graine, mais les
 --    exécuter prouve qu'on les a vérifiés. Exception : le 18 (trajets « en cours »
 --    contredits par un trajet commencé après) vaut 6 dans l'état brut (traité en §4).
+--    Les 21 et 22 sont pour information. Les 23 et 24 (ajoutés le 22/12) comptent
+--    des PAIRES : trajets simultanés d'un même abonné, interventions qui se recouvrent.
 -- =====================================================================
 CREATE OR REPLACE VIEW v_audit AS
 -- ---- Anomalies -------------------------------------------------------
@@ -144,11 +146,27 @@ SELECT 21, 'trajets', 'Info : trajets en cours (ni fin ni station d''arrivée)',
        (SELECT COUNT(*) FROM trajets WHERE fin IS NULL)
 UNION ALL
 SELECT 22, 'abonnes', 'Info : abonnés sans station de référence (NULL autorisé)',
-       (SELECT COUNT(*) FROM abonnes WHERE id_station_ref IS NULL);
+       (SELECT COUNT(*) FROM abonnes WHERE id_station_ref IS NULL)
+-- ---- Ajoutés le 22/12 (relecture) : chevauchements, comptés en PAIRES ----------
+UNION ALL
+SELECT 23, 'trajets', 'Paires de trajets valides simultanés d''un même abonné',
+       (SELECT COUNT(*) FROM trajets t1 JOIN trajets t2
+            ON t2.id_abonne = t1.id_abonne AND t1.id_trajet < t2.id_trajet
+           AND t1.debut < t2.fin AND t2.debut < t1.fin
+         WHERE t1.fin > t1.debut AND t2.fin > t2.debut)
+UNION ALL
+-- dates sans heure : deux interventions se recouvrent si leurs jours se touchent
+-- (jours de début et de fin inclus) ; une intervention ouverte (date_fin NULL) court
+-- jusqu'à aujourd'hui et au-delà, d'où le '9999-12-31'
+SELECT 24, 'maintenances', 'Paires d''interventions qui se recouvrent sur un même vélo',
+       (SELECT COUNT(*) FROM maintenances m1 JOIN maintenances m2
+            ON m2.id_velo = m1.id_velo AND m1.id_maintenance < m2.id_maintenance
+         WHERE m1.date_debut <= IFNULL(m2.date_fin, '9999-12-31')
+           AND m2.date_debut <= IFNULL(m1.date_fin, '9999-12-31'));
 
 -- État brut (graine 12507072) :
 --   1 → 6 · 2 → 17 · 3 → 6 · 4 → 3 · 5 → 10 · 6 → 5 · 7 → 4 · 8 → 7 · 9 → 207 · 10 → 92
---   11 à 17 → 0 · 18 → 6 · 19 et 20 → 0 · 21 → 6 · 22 → 34
+--   11 à 17 → 0 · 18 → 6 · 19 et 20 → 0 · 21 → 6 · 22 → 34 · 23 → 11 · 24 → 19
 SELECT * FROM v_audit ORDER BY num;
 
 
@@ -544,7 +562,8 @@ WHERE t.fin > t.debut
   AND DATE(t.debut) > m.date_debut
   AND DATE(t.debut) < m.date_fin
 ORDER BY t.id_velo, t.debut;
--- (92 lignes, dans l'état brut comme après traitement : aucun de ces trajets n'a été
+-- (95 lignes pour 92 trajets distincts : 3 trajets tombent dans deux interventions.
+--  Même résultat dans l'état brut et après traitement : aucun de ces trajets n'a été
 --  archivé en section 2, et les clôtures estimées de la section 5 n'en ajoutent
 --  aucun : elles tombent le jour même du premier trajet suivant.)
 -- Choix : CONSERVÉS et signalés, comme les chevauchements.
@@ -557,6 +576,9 @@ SELECT * FROM v_audit ORDER BY num;
 -- Obtenu (graine 12507072) : 1 → 0 · 2 → 0 · 3 → 0 · 4 → 0 · 5 → 0 · 6 → 0
 --   7 → 4 (conservés, voir §5-6) · 8 → 7 (conservé)
 --   9 → 207 · 10 → 92 (conservés) · 11 à 20 → 0 · 21 → 0 (plus de trajet en cours) · 22 → 34
+--   23 → 11 (conservés, comme les chevauchements du contrôle 9 : rien ne dit lequel est faux)
+--   24 → 9 (conservés et signalés ; 19 → 9 grâce aux clôtures estimées de la section 5 :
+--           une intervention sans date de fin recouvrait toutes les suivantes du vélo)
 SELECT 'abonnes' AS table_name, COUNT(*) AS nb_lignes FROM abonnes
 UNION ALL SELECT 'trajets', COUNT(*) FROM trajets
 UNION ALL SELECT 'abonnes_doublons', COUNT(*) FROM abonnes_doublons

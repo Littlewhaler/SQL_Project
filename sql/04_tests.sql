@@ -3,8 +3,8 @@
 -- Les chiffres en commentaire viennent de notre base (graine 12507072, MySQL 8.0)
 -- A la fin, la base est remise dans son état de départ : 05_diagnostic.sql donne les mêmes
 -- chiffres, que les tests aient été joués ou non
--- Auteur : Iustin (21/12 et 22/12) ; tests 18 à 23 et 25 ajoutés par Thomas (22/12) :
--- réouverture d'une intervention et replacer_velo
+-- Auteur : Iustin (21/12 et 22/12) ; tests 18 à 23, 25 et 27 à 31 ajoutés par Thomas (22/12) :
+-- réouverture et suppression d'une intervention, replacer_velo, paramètres NULL, refus du trigger
 
 SET NAMES utf8mb4;
 SET SQL_SAFE_UPDATES = 0;
@@ -66,7 +66,8 @@ FROM tests_tarif;
 -- C5 : scénario de test de C2, C3 et C4
 
 -- 1. on choisit les abonnés, vélos et stations du test par des requêtes
--- (le scénario marche aussi avec une autre graine)
+-- avec une autre graine, il peut manquer un vélo en maintenance ou un vélo disponible sans
+-- station : on en fabrique un après la sauvegarde de l'état (section 2), remis à la fin
 -- un abonné ticket (pas de minutes gratuites, on voit bien le montant) et un abonné annuel
 SELECT MIN(id_abonne) INTO @ab_ticket FROM abonnes WHERE formule = 'ticket';
 SELECT MIN(id_abonne) INTO @ab_annuel FROM abonnes WHERE formule = 'annuel';
@@ -100,6 +101,18 @@ DROP TEMPORARY TABLE IF EXISTS sauv_velos;
 CREATE TEMPORARY TABLE sauv_velos AS SELECT id_velo, etat, id_station FROM velos;
 DROP TEMPORARY TABLE IF EXISTS sauv_stations;
 CREATE TEMPORARY TABLE sauv_stations AS SELECT id_station, capacite FROM stations;
+
+-- cas qui peuvent manquer avec une autre graine (rien à faire avec la nôtre : vélos 11 et 27)
+SELECT MIN(id_velo) INTO @velo_libre FROM velos
+WHERE etat = 'disponible' AND id_station IS NOT NULL AND id_velo NOT IN (@velo_a, @velo_b);
+UPDATE velos SET etat = 'en_maintenance', id_station = NULL
+WHERE @velo_maint IS NULL AND id_velo = @velo_libre;
+SET @velo_maint = IFNULL(@velo_maint, @velo_libre);
+SELECT MIN(id_velo) INTO @velo_libre FROM velos
+WHERE etat = 'disponible' AND id_station IS NOT NULL AND id_velo NOT IN (@velo_a, @velo_b);
+UPDATE velos SET id_station = NULL
+WHERE @velo_sans_station IS NULL AND id_velo = @velo_libre;
+SET @velo_sans_station = IFNULL(@velo_sans_station, @velo_libre);
 
 SELECT (SELECT COUNT(*) FROM trajets) AS trajets,
 (SELECT COUNT(*) FROM trajets WHERE fin IS NULL) AS trajets_en_cours,
@@ -259,13 +272,9 @@ SELECT MAX(id_trajet) INTO @t2 FROM trajets;
 CALL replacer_velo(@velo_b, @st_retour, @msg);
 INSERT INTO resultats_tests VALUES (25, 'C4 replacer un vélo en cours de trajet', 'Refusé', @msg);
 
--- intervention sur un vélo en cours de trajet : le trigger la refuse avec une erreur
--- on ne peut pas la laisser dans le fichier (le client mysql s'arrête à la première erreur),
--- elle a été lancée à la main à cet endroit du scénario :
--- INSERT INTO maintenances (id_velo, date_debut, date_fin, type_intervention, cout)
--- VALUES (@velo_b, CURDATE(), NULL, 'revision', NULL);
--- ERROR 1644 (45000): Intervention refusée : le vélo est en cours de trajet
--- (aucune ligne ajoutée, le vélo 3 reste disponible et sans station)
+-- intervention sur un vélo en cours de trajet : le trigger la refuse avec une erreur (SIGNAL).
+-- Lancée directement, l'erreur arrêterait le client mysql (et le rejeu) : une petite procédure
+-- de test l'intercepte (handler) et range le message d'erreur (test 30).
 
 -- fin avant le début (zone d'ombre du sujet) : on met le début dans le futur, comme avec
 -- une horloge décalée ; la restitution est refusée et le trajet reste en cours
@@ -274,12 +283,56 @@ CALL restituer_velo(@t2, @st_retour, @montant, @msg);
 INSERT INTO resultats_tests VALUES (26, 'C3 fin avant le début (horloge décalée)', 'Refusé', @msg);
 
 
+-- paramètres NULL : message explicite (et non NULL) ; rien n'est modifié
+CALL emprunter_velo(NULL, @velo_a, @msg);
+INSERT INTO resultats_tests VALUES (27, 'C2 abonné NULL', 'Refusé', @msg);
+
+CALL restituer_velo(NULL, @st_retour, @montant, @msg);
+INSERT INTO resultats_tests VALUES (28, 'C3 trajet NULL', 'Refusé', @msg);
+
+CALL replacer_velo(NULL, @st_retour, @msg);
+INSERT INTO resultats_tests VALUES (29, 'C4 replacer un vélo NULL', 'Refusé', @msg);
+
+-- trigger d'ouverture sur un vélo en cours de trajet (vélo B, trajet @t2)
+DROP PROCEDURE IF EXISTS test_ouvrir_intervention;
+DELIMITER $$
+CREATE PROCEDURE test_ouvrir_intervention(IN p_id_velo INT, OUT p_message VARCHAR(120))
+BEGIN
+    DECLARE v_erreur VARCHAR(100);
+    -- si l'INSERT échoue, on récupère le texte de l'erreur au lieu de tout arrêter
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        GET DIAGNOSTICS CONDITION 1 v_erreur = MESSAGE_TEXT;
+        SET p_message = CONCAT('Refusé : ', v_erreur);
+    END;
+
+    INSERT INTO maintenances (id_velo, date_debut, date_fin, type_intervention, cout)
+    VALUES (p_id_velo, CURDATE(), NULL, 'revision', NULL);
+    SET p_message = CONCAT('OK : intervention ', LAST_INSERT_ID(), ' ouverte');
+END$$
+DELIMITER ;
+
+CALL test_ouvrir_intervention(@velo_b, @msg);
+INSERT INTO resultats_tests VALUES (30, 'C4 intervention sur un vélo en cours de trajet', 'Refusé', @msg);
+DROP PROCEDURE test_ouvrir_intervention;
+
+-- suppression d'une intervention encore ouverte (vélo A, revenu en station 1 au test 11)
+INSERT INTO maintenances (id_velo, date_debut, date_fin, type_intervention, cout)
+VALUES (@velo_a, CURDATE(), NULL, 'batterie', NULL);
+SET @m3 = LAST_INSERT_ID();
+DELETE FROM maintenances WHERE id_maintenance = @m3;
+SELECT CONCAT('état ', etat, ', station ', IFNULL(id_station, 'aucune')) INTO @msg
+FROM velos WHERE id_velo = @velo_a;
+INSERT INTO resultats_tests VALUES (31, 'C4 suppression d''une intervention ouverte : disponible, sans station', 'OK',
+IF(@msg = 'état disponible, station aucune', CONCAT('OK : ', @msg), @msg));
+
+
 -- 6. bilan et état APRÈS les tests
 SELECT num, test, attendu, message,
 IF(message LIKE CONCAT(attendu, '%'), 'conforme', 'NON CONFORME') AS verdict
 FROM resultats_tests
 ORDER BY num;
--- 26 lignes, toutes conformes :
+-- 31 lignes, toutes conformes :
 --  1 OK : trajet 2495 commencé à la station 5
 --  2 Refusé : abonné 10 a déjà un trajet en cours
 --  3 Refusé : vélo 1 dans aucune station
@@ -306,18 +359,23 @@ ORDER BY num;
 -- 24 OK : trajet 2496 commencé à la station 1
 -- 25 Refusé : vélo 3 en cours de trajet (à restituer)
 -- 26 Refusé : trajet 2496 : fin avant le début
+-- 27 Refusé : abonné NULL inexistant
+-- 28 Refusé : trajet NULL inexistant
+-- 29 Refusé : vélo NULL inexistant
+-- 30 Refusé : Intervention refusée : le vélo est en cours de trajet
+-- 31 OK : état disponible, station aucune
 
 SELECT COUNT(*) AS nb_tests, SUM(attendu = 'OK') AS ok_attendus, SUM(attendu = 'Refusé') AS refus_attendus,
 SUM(message LIKE CONCAT(attendu, '%')) AS conformes
 FROM resultats_tests;
--- 26 tests : 9 OK attendus, 17 refus attendus, 26 conformes
+-- 31 tests : 10 OK attendus, 21 refus attendus, 31 conformes
 
 SELECT (SELECT COUNT(*) FROM trajets) AS trajets,
 (SELECT COUNT(*) FROM trajets WHERE fin IS NULL) AS trajets_en_cours,
 (SELECT COUNT(*) FROM maintenances) AS maintenances,
 (SELECT COUNT(*) FROM maintenances WHERE date_fin IS NULL) AS interventions_ouvertes,
 (SELECT COUNT(*) FROM velos WHERE id_station IS NOT NULL) AS velos_en_station;
--- 2473 trajets, 1 en cours (2496), 122 maintenances, 0 intervention ouverte, 27 vélos en station
+-- 2473 trajets, 1 en cours (2496), 122 maintenances, 0 intervention ouverte, 26 vélos en station
 
 SELECT id_trajet, id_abonne, id_velo, id_station_depart, id_station_arrivee, fin, montant
 FROM trajets WHERE id_trajet > @max_trajet ORDER BY id_trajet;

@@ -222,6 +222,9 @@ ROUND(SUM(CASE WHEN id_station_depart <> station_avant THEN 1 ELSE 0 END) * 100 
 FROM avant
 WHERE station_avant IS NOT NULL;
 -- 1 ligne : 2430 trajets comparés, 2093 différents, donc 86.1 %
+-- 2430 = 2471 trajets valides - 41 sans trajet d'avant : le premier trajet de
+-- chacun des 40 vélos, plus un : le vélo 15 a deux premiers trajets à la même
+-- minute (1178 et 1986, 02/03 à 07:47), aucun des deux n'a de trajet « avant »
 -- normalement ça devrait être proche de 0 % : un vélo repart de la station où
 -- on l'a rendu (sauf si un camion le déplace, mais ce n'est pas dans la base)
 -- 86 % c'est presque comme si les stations étaient tirées au hasard

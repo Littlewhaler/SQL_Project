@@ -3,7 +3,7 @@
 Version détaillée (non rendue) : `journal.md` en est la version condensée, source de `journal.pdf`.
 Pour chaque zone d'ombre : la question, les options, le choix, la raison.
 Chiffres obtenus sur notre base (graine 12507072). Principes communs : on n'invente aucune donnée ; toute ligne retirée
-est d'abord archivée avec son motif ; ce qu'on ne peut pas trancher est conservé et signalé (vue `v_audit`, 22 contrôles).
+est d'abord archivée avec son motif ; ce qu'on ne peut pas trancher est conservé et signalé (vue `v_audit`, 24 contrôles).
 
 ## Décisions
 
@@ -129,7 +129,8 @@ est d'abord archivée avec son motif ; ce qu'on ne peut pas trancher est conserv
 - **Choix.** Refus avec un message explicite et `ROLLBACK` : rien n'est modifié. Station pleine pour C3 : le trajet
   reste en cours, l'abonné peut rendre le vélo ailleurs. Les places occupées sont comptées sur tous les vélos présents.
   Chaque vérification remplit le message ; à la fin, `COMMIT` si le message commence par « OK », sinon `ROLLBACK`.
-  26 appels testés (C5 : 9 réussis, 17 refusés), 26 conformes, base remise à l'identique.
+  Paramètre NULL : message explicite (`IFNULL`). Erreur MySQL imprévue : handler (`ROLLBACK` et message), sans quoi la
+  transaction resterait ouverte. 31 appels testés (C5 : 10 réussis, 21 refusés), 31 conformes, base remise à l'identique.
 
 ### D-17 — C4 : où est le vélo après une maintenance ? (C, confirme D-01)
 - **Options.** (1) Retour dans sa station d'origine ; (2) dans la station la plus vide ; (3) « disponible », sans station.
@@ -140,7 +141,10 @@ est d'abord archivée avec son motif ; ce qu'on ne peut pas trancher est conserv
   Précisions : s'il reste une autre intervention ouverte, le vélo reste « en_maintenance » ; un vélo déclaré
   « hors_service » entre-temps le reste ; ouvrir une intervention sur un vélo en cours de trajet est refusé (on le
   restitue d'abord ; `SIGNAL`, erreur 1644). Deux triggers (ouverture ; clôture, qui gère aussi la réouverture d'une
-  intervention, date de fin remise à NULL, comme une ouverture). Les triggers ne touchent que les modifications futures ; 01 a mis l'existant en cohérence.
+  intervention, date de fin remise à NULL, comme une ouverture) et un troisième pour la suppression d'une intervention
+  ouverte (traitée comme une clôture, sinon le vélo resterait bloqué « en_maintenance »). Un vélo « hors_service » sur
+  lequel on ouvre une intervention passe « en_maintenance » puis « disponible » : réparer, c'est remettre en service ;
+  si la réparation échoue, l'équipe le repasse « hors_service ». Les triggers ne touchent que les modifications futures ; 01 a mis l'existant en cohérence.
 
 ### D-18 — C2, C3 : deux appels simultanés (C, prépare E)
 - **Question.** Deux personnes empruntent le même vélo, ou rendent un vélo dans la dernière place libre, en même temps.
@@ -149,6 +153,9 @@ est d'abord archivée avec son motif ; ce qu'on ne peut pas trancher est conserv
   Vérifié le 22/12 avec deux sessions et des copies avec `SLEEP(5)` : la seconde attend la fin de la première, puis
   « vélo dans aucune station ». Sans le verrou de l'abonné, un même abonné sur deux vélos s'arrêtait sur l'erreur 1062 ;
   sans celui du trajet, un même trajet rendu deux fois donnait deux « OK » (vélo dans la station du second appel).
+  Le comptage des vélos d'une station (C3, `replacer_velo`) est lui aussi `FOR UPDATE` : en lecture ordinaire, le second
+  appel comptait sur la photo prise avant son attente, et deux retours sur la dernière place répondaient « OK » (6 vélos
+  pour 5 places, mesuré après relecture le 22/12).
   Les vérifications sont des `SELECT COUNT(*) INTO` : une condition `IF EXISTS (SELECT …)` pose un verrou partagé
   caché, cause d'un *deadlock* (mesuré en E, expérience E7).
   Les index uniques de A2 (un trajet en cours par abonné et par vélo) restent un filet de sécurité.

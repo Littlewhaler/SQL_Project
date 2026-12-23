@@ -285,8 +285,9 @@ EXPLAIN SELECT * FROM trajets WHERE debut >= '2026-04-15' AND debut < '2026-04-1
 --          plage de l'index (du 15 avril 00:00 au 16 avril exclu).
 --   key  : index réellement utilisé ; NULL avant, idx_trajets_debut après.
 --   rows : estimation du nombre de lignes lues ; 2500 avant, 15 après.
---          Sur plusieurs millions de lignes, on passe de millions de lignes lues
---          à quelques centaines : c'est tout le gain.
+--          Le gain est proportionnel : ici 15 lignes lues sur 2 500 (0,6 %). À
+--          proportion égale, sur 3 millions de trajets, on lirait environ
+--          18 000 lignes au lieu de 3 millions (15 / 2 500 x 3 000 000).
 -- Autre solution possible (MySQL >= 8.0.13) : un index fonctionnel
 --   CREATE INDEX idx_trajets_date_debut ON trajets ((DATE(debut)));
 -- qui rend la requête d'origine rapide sans la réécrire. On préfère la réécriture :
