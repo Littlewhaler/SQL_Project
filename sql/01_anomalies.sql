@@ -1,6 +1,6 @@
 -- =====================================================================
 --  01_anomalies.sql — Partie A1 : audit et traitement des données
---  Projet VéloCité — Groupe N° __
+--  Projet VéloCité — Groupe N° 2
 --
 --  Ordre d'exécution : velos_generation.sql  ->  01_anomalies.sql  ->  02_schema.sql ...
 --  Rejouable : les tables d'archive sont supprimées puis recréées.

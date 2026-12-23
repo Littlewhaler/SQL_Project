@@ -1,6 +1,6 @@
 -- =====================================================================
 --  02_schema.sql — Partie A2 (schéma fiabilisé) et A3 (table abonnements)
---  Projet VéloCité — Groupe N° __
+--  Projet VéloCité — Groupe N° 2
 --
 --  Ordre : velos_generation.sql -> 01_anomalies.sql -> 02_schema.sql -> ...
 --  Ce script suppose les données nettoyées par 01 : sur la base brute, plusieurs

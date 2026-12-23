@@ -67,7 +67,7 @@ Utilisation : `scripts\rejouer 12507072` (Windows) ou `scripts/rejouer.sh 125070
 ajouter `velocite_brut -Brut` (Windows) ou `velocite_brut --brut` (Mac/Linux) pour la base brute (génération seule).
 `rejouer` injecte la graine demandée dans une copie (`logs/`) : le script ne modifie jamais `sql/velos_generation.sql`.
 Connexion sans mot de passe dans la repo : login-path `client` de `mysql_config_editor` (ou `~/.my.cnf` sous Mac/Linux).
-Livrable final : `Groupe_N_NOM1_NOM2_NOM3_NOM4.zip`, déposé par **chacun des 4 membres**. Contenu exigé par le sujet :
+Livrable final : `Groupe_2_SANTOS_TOADER_LACHOWICZ_CHUEV.zip` (groupe n° 2), déposé par **chacun des 4 membres**. Contenu exigé par le sujet :
 `00_verification.png` (capture de `SELECT VERSION();` + comptage 12 / 40 / 306 / 2500 / 120), `01` à `05`, `04_tests.sql`,
 `06_bonus.sql` (facultatif), `journal.pdf` (2 pages max). Le zip est à plat (fichiers SQL sans le dossier `sql/`).
 
